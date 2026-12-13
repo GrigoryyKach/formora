@@ -55,6 +55,7 @@ pub fn run() {
                 menu::set_trigger(&startup_cfg.trigger);
                 menu::start_hooks(&h);
                 menu::prewarm(&h);
+                windows::trim_memory_later(&h);
                 // Keep the autostart entry pointing at the exe that is running (it moves with updates and reinstalls).
                 autostart::set(startup_cfg.autostart);
                 if startup_cfg.check_updates && !config::sandboxed() {
@@ -109,6 +110,7 @@ pub fn run() {
             commands::save_config,
             commands::menu_ready,
             commands::menu_close,
+            commands::menu_painted,
             commands::lists,
             commands::run_action,
             commands::pick_files,
@@ -151,9 +153,4 @@ pub fn run() {
             }
         }
     });
-
-    #[cfg(windows)]
-    {
-        // not reached on `exit`; hooks die with the process
-    }
 }

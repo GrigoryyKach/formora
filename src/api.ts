@@ -163,6 +163,7 @@ export const api = {
   saveConfig: (config: Config) => invoke<Config>('save_config', { config }),
   menuReady: () => invoke<MenuInit>('menu_ready'),
   menuClose: () => invoke<void>('menu_close'),
+  menuPainted: () => invoke<void>('menu_painted'),
   lists: (files: string[]) => invoke<Lists>('lists', { files }),
   runAction: (kind: 'convert' | 'edit', id: string, files: string[]) => invoke<void>('run_action', { kind, id, files }),
   pickFiles: () => invoke<string[]>('pick_files'),

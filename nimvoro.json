@@ -1,0 +1,142 @@
+{
+  "schema": 1,
+  "id": "formora",
+  "name": "Formora",
+  "tagline": "Convert and edit files by dragging them onto a ring",
+  "description": "Hold Ctrl while you drag photos, videos or audio, and a ring of formats appears at the cursor. Drop on a format to get a converted copy next to the original. Switch to Edit to crop and rotate, resize, compress, trim to the exact frame, or turn a clip into a GIF. Formora waits in the tray and uses almost nothing while idle. Video and audio use FFmpeg, which Formora can download once on request. Windows has the Ctrl-drag menu; on Linux use the panel.",
+  "features": [
+    {
+      "title": "Ring menu at the cursor",
+      "text": "Hold Ctrl while dragging files from Explorer. Drop on a format and the converted copy appears in the same folder. Tab, the mouse wheel or a short rest on the centre switches to Edit."
+    },
+    {
+      "title": "Frame-exact trimming",
+      "text": "Set In and Out on exact frames, with the keyboard or by typing times. The result has exactly those frames, for 24, 29.97, 30 and 60 fps and variable frame rate alike. A fast mode cuts without re-encoding."
+    },
+    {
+      "title": "Quick photo editing",
+      "text": "Crop with aspect presets, rotate, flip, straighten, resize and compress, with the real size of the result shown before you save."
+    },
+    {
+      "title": "Many formats",
+      "text": "JPG, PNG, WEBP, AVIF, BMP, TIFF, ICO and PDF for pictures; MP4, WEBM, MOV, MKV and GIF for video; MP3, M4A, WAV, FLAC and OGG for audio."
+    },
+    {
+      "title": "Originals stay untouched",
+      "text": "Every result is a new file next to the original, never overwritten. A failed or cancelled job leaves nothing half-written behind."
+    },
+    {
+      "title": "Light in the background",
+      "text": "No windows are kept open: the editor and menu exist only while you use them. Idle, Formora costs about nothing."
+    }
+  ],
+  "category": "Media",
+  "accent": [
+    "#ee7f48",
+    "#b34812"
+  ],
+  "icon": "assets/icon.png",
+  "screenshots": [
+    "assets/screenshots/1.png",
+    "assets/screenshots/2.png",
+    "assets/screenshots/3.png",
+    "assets/screenshots/4.png"
+  ],
+  "exe": "Formora.exe",
+  "asset": "Formora-win-x64.zip",
+  "platforms": [
+    "windows",
+    "linux"
+  ],
+  "requirements": [
+    "Windows 10/11 x64",
+    "WebView2 runtime (preinstalled on Windows 11)",
+    "FFmpeg for video and audio (downloaded on request, about 200 MB)"
+  ],
+  "linux": {
+    "asset": "Formora-linux-x64.tar.gz",
+    "exe": "formora",
+    "requirements": "Linux x86_64 (X11 or Wayland), libwebkit2gtk-4.1 and libgtk-3. No Ctrl-drag menu on Linux: use the panel from the tray. FFmpeg for video and audio (sudo apt install ffmpeg, or let Formora download it)"
+  },
+  "settingsDir": "%APPDATA%\\Formora",
+  "i18n": {
+    "ru": {
+      "tagline": "Конвертируйте и правьте файлы, перетаскивая их на кольцо",
+      "description": "Зажмите Ctrl при перетаскивании фото, видео или звука, и у курсора появится кольцо форматов. Отпустите файл на формате и получите копию рядом с оригиналом. Переключитесь на правку: кадрирование и поворот, размер, сжатие, обрезка с точностью до кадра или превращение ролика в GIF. Formora ждёт в трее и в простое почти ничего не потребляет. Для видео и звука нужен FFmpeg, который Formora может один раз скачать по запросу. В Windows есть меню по Ctrl-перетаскиванию, в Linux используйте панель.",
+      "category": "Медиа",
+      "features": [
+        {
+          "title": "Кольцо у курсора",
+          "text": "Зажмите Ctrl при перетаскивании файлов из проводника. Отпустите на формате, и копия появится в той же папке. Tab, колесо мыши или короткая задержка на центре переключают на правку."
+        },
+        {
+          "title": "Обрезка с точностью до кадра",
+          "text": "Задавайте начало и конец по кадрам с клавиатуры или вводом времени. В результате ровно эти кадры при 24, 29,97, 30, 60 к/с и при переменной частоте. Быстрый режим режет без перекодирования."
+        },
+        {
+          "title": "Быстрая правка фото",
+          "text": "Кадрирование с готовыми пропорциями, поворот, отражение, выравнивание горизонта, размер и сжатие. Точный размер результата виден до сохранения."
+        },
+        {
+          "title": "Много форматов",
+          "text": "JPG, PNG, WEBP, AVIF, BMP, TIFF, ICO и PDF для картинок; MP4, WEBM, MOV, MKV и GIF для видео; MP3, M4A, WAV, FLAC и OGG для звука."
+        },
+        {
+          "title": "Оригиналы не трогаются",
+          "text": "Каждый результат это новый файл рядом с оригиналом, ничего не перезаписывается. Сбой или отмена не оставляют недописанных файлов."
+        },
+        {
+          "title": "Лёгкая в фоне",
+          "text": "Открытых окон нет: редактор и меню существуют только пока вы ими пользуетесь. В простое Formora почти ничего не стоит."
+        }
+      ],
+      "requirements": [
+        "Windows 10/11 x64",
+        "WebView2 (уже есть в Windows 11)",
+        "FFmpeg для видео и звука (скачивается по запросу, около 200 МБ)"
+      ],
+      "linux": {
+        "requirements": "Linux x86_64 (X11 или Wayland), libwebkit2gtk-4.1 и libgtk-3. В Linux нет меню по Ctrl-перетаскиванию: используйте панель из трея. FFmpeg для видео и звука (sudo apt install ffmpeg или скачать из Formora)"
+      }
+    },
+    "uk": {
+      "tagline": "Конвертуйте та правте файли, перетягуючи їх на кільце",
+      "description": "Утримуйте Ctrl під час перетягування фото, відео чи звуку, і біля курсора з’явиться кільце форматів. Відпустіть файл на форматі й отримаєте копію поруч з оригіналом. Перемкніться на правку: кадрування та поворот, розмір, стиснення, обрізання з точністю до кадру або перетворення ролика на GIF. Formora чекає в треї і в спокої майже нічого не споживає. Для відео та звуку потрібен FFmpeg, який Formora може один раз завантажити на запит. У Windows є меню за Ctrl-перетягуванням, у Linux користуйтеся панеллю.",
+      "category": "Медіа",
+      "features": [
+        {
+          "title": "Кільце біля курсора",
+          "text": "Утримуйте Ctrl під час перетягування файлів із провідника. Відпустіть на форматі, і копія з’явиться в тій самій теці. Tab, колесо миші або коротка затримка на центрі перемикають на правку."
+        },
+        {
+          "title": "Обрізання з точністю до кадру",
+          "text": "Задавайте початок і кінець по кадрах з клавіатури або введенням часу. У результаті рівно ці кадри за 24, 29,97, 30, 60 к/с і за змінної частоти. Швидкий режим ріже без перекодування."
+        },
+        {
+          "title": "Швидка правка фото",
+          "text": "Кадрування з готовими пропорціями, поворот, відзеркалення, вирівнювання горизонту, розмір і стиснення. Точний розмір результату видно до збереження."
+        },
+        {
+          "title": "Багато форматів",
+          "text": "JPG, PNG, WEBP, AVIF, BMP, TIFF, ICO та PDF для зображень; MP4, WEBM, MOV, MKV і GIF для відео; MP3, M4A, WAV, FLAC та OGG для звуку."
+        },
+        {
+          "title": "Оригінали недоторкані",
+          "text": "Кожен результат це новий файл поруч з оригіналом, нічого не перезаписується. Збій або скасування не залишають недописаних файлів."
+        },
+        {
+          "title": "Легка у фоні",
+          "text": "Відкритих вікон немає: редактор і меню існують лише поки ви ними користуєтеся. У спокої Formora майже нічого не коштує."
+        }
+      ],
+      "requirements": [
+        "Windows 10/11 x64",
+        "WebView2 (уже є у Windows 11)",
+        "FFmpeg для відео та звуку (завантажується на запит, близько 200 МБ)"
+      ],
+      "linux": {
+        "requirements": "Linux x86_64 (X11 або Wayland), libwebkit2gtk-4.1 і libgtk-3. У Linux немає меню за Ctrl-перетягуванням: користуйтеся панеллю з трея. FFmpeg для відео та звуку (sudo apt install ffmpeg або завантажити з Formora)"
+      }
+    }
+  }
+}

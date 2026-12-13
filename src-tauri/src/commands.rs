@@ -207,6 +207,26 @@ pub fn menu_ready(app: AppHandle) -> MenuInit {
     menu::init_payload(&app)
 }
 
+/// The ring has been drawn and painted. With the test feature this logs how long the menu took from the trigger
+/// to the first painted frame (`<data>/menu-timing.log`); otherwise it does nothing.
+#[tauri::command]
+pub fn menu_painted(app: AppHandle) {
+    #[cfg(any(debug_assertions, feature = "debug-menu"))]
+    {
+        let s = shared(&app);
+        let m = s.menu.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(t0) = m.triggered_at {
+            let line = format!("show_ms={} painted_ms={} prewarm={}\n", m.shown_ms.unwrap_or(0), t0.elapsed().as_millis(), state::cfg(&app).menu_prewarm);
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(config::data_dir().join("menu-timing.log")) {
+                let _ = f.write_all(line.as_bytes());
+            }
+        }
+    }
+    #[cfg(not(any(debug_assertions, feature = "debug-menu")))]
+    let _ = app;
+}
+
 #[tauri::command]
 pub fn menu_close(app: AppHandle) {
     menu::close(&app);

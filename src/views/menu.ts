@@ -76,6 +76,8 @@ export async function mountMenu(): Promise<void> {
     stage.classList.remove('in');
     void stage.offsetWidth;
     stage.classList.add('in');
+    // Two frames later the ring is on screen: tell Rust (it only measures the time in test builds).
+    requestAnimationFrame(() => requestAnimationFrame(() => void api.menuPainted()));
   };
 
   // Ring drawn in a W x H box whose centre is the ring centre; the box is moved so the centre lands on the pointer.

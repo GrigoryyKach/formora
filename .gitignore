@@ -6,3 +6,4 @@ src-tauri/gen/
 .claude/
 .icon-preview/
 .tmp/
+src-tauri/target-*/

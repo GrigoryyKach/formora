@@ -325,6 +325,8 @@ fn finish(app: &AppHandle, id: u64, result: Result<PathBuf, JobError>) {
     if !s.queue.busy() && s.oneshot.load(Ordering::SeqCst) && app.webview_windows().is_empty() {
         std::thread::sleep(Duration::from_millis(400));
         app.exit(0);
+    } else if !s.queue.busy() {
+        crate::windows::trim_memory_later(app);
     }
 }
 

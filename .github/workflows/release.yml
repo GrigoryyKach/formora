@@ -1,0 +1,168 @@
+name: Release
+
+# Builds Formora.exe (Windows) and the Linux binary, then publishes one GitHub Release when a vX.Y.Z tag is pushed.
+# The tests that cut real video need FFmpeg 6 or newer on PATH; the jobs fetch the same pinned BtbN build the app downloads.
+# The NIMVORO launcher downloads Formora-win-x64.zip on Windows and Formora-linux-x64.tar.gz on Linux
+# (names set in nimvoro.json).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Versions match the tag
+        shell: pwsh
+        run: |
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $conf = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $cargo = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version\s*=\s*"(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($pkg -ne $conf -or $pkg -ne $cargo) { throw "Version mismatch: package.json $pkg, tauri.conf.json $conf, Cargo.toml $cargo" }
+          "VERSION=$pkg" >> $env:GITHUB_ENV
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$pkg") { throw "Tag ${{ github.ref_name }} does not match version $pkg" }
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Unit tests (translations)
+        run: npm test
+
+      - name: Type check and build the UI
+        run: npm run build
+
+      - name: FFmpeg for the media tests
+        shell: pwsh
+        run: |
+          $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-12-12-49/ffmpeg-N-129927-g09108af8f4-win64-gpl.zip"
+          Invoke-WebRequest $url -OutFile ffmpeg.zip
+          $hash = (Get-FileHash ffmpeg.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne "bf1118abdd2ae7ac68500adb62d526800acb2f4a070307ad7290c6cd99ed49c7") { throw "FFmpeg download hash mismatch: $hash" }
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-dl
+          $bin = (Get-ChildItem ffmpeg-dl -Directory | Select-Object -First 1).FullName + "\bin"
+          $bin >> $env:GITHUB_PATH
+
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build the exe
+        run: npx tauri build --no-bundle
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pkg | Out-Null
+          Copy-Item src-tauri/target/release/Formora.exe pkg/
+          # The MSVC build links the WebView2 loader statically; if a loader DLL was produced anyway, ship it next to the exe.
+          if (Test-Path src-tauri/target/release/WebView2Loader.dll) { Copy-Item src-tauri/target/release/WebView2Loader.dll pkg/ }
+          Compress-Archive -Path pkg/* -DestinationPath Formora-win-x64.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win
+          path: Formora-win-x64.zip
+          if-no-files-found: error
+
+  linux:
+    # Oldest supported runner image: the binary links the glibc and WebKitGTK of Ubuntu 22.04, so it runs on newer systems too.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Versions match the tag
+        run: |
+          pkg=$(node -p "require('./package.json').version")
+          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          cargo=$(grep -m1 -E '^version\s*=' src-tauri/Cargo.toml | sed -E 's/^version\s*=\s*"([^"]+)".*/\1/')
+          if [ "$pkg" != "$conf" ] || [ "$pkg" != "$cargo" ]; then
+            echo "Version mismatch: package.json $pkg, tauri.conf.json $conf, Cargo.toml $cargo"; exit 1
+          fi
+          if [ "${{ github.ref_type }}" = "tag" ] && [ "${{ github.ref_name }}" != "v$pkg" ]; then
+            echo "Tag ${{ github.ref_name }} does not match version $pkg"; exit 1
+          fi
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Unit tests (translations)
+        run: npm test
+
+      - name: Type check and build the UI
+        run: npm run build
+
+      - name: FFmpeg for the media tests
+        run: |
+          url="https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-12-12-49/ffmpeg-N-129927-g09108af8f4-linux64-gpl.tar.xz"
+          curl -fsSL "$url" -o ffmpeg.tar.xz
+          echo "2216b034d706832cfb1dec7d1c6e1da78a224ac937bc0ffcb76d6056617ef3e4  ffmpeg.tar.xz" | sha256sum -c -
+          mkdir ffmpeg-dl && tar -xf ffmpeg.tar.xz -C ffmpeg-dl --strip-components=1
+          echo "$PWD/ffmpeg-dl/bin" >> "$GITHUB_PATH"
+
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build the binary
+        run: npx tauri build --no-bundle
+
+      - name: Package
+        run: |
+          mkdir pkg
+          install -m 755 src-tauri/target/release/Formora pkg/formora
+          install -m 644 assets/icon.png pkg/icon.png
+          tar --owner=0 --group=0 -czf Formora-linux-x64.tar.gz -C pkg formora icon.png
+          tar -tvzf Formora-linux-x64.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: Formora-linux-x64.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="${{ github.ref_name }}"
+          case "$tag" in v*) ;; *) echo "Not a tag run: nothing to publish"; ls -l assets; exit 0 ;; esac
+          gh release create "$tag" assets/Formora-win-x64.zip assets/Formora-linux-x64.tar.gz --title "Formora $tag" --generate-notes --verify-tag

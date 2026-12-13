@@ -127,7 +127,9 @@ pub fn open_progress(app: &AppHandle) {
         let mut b = WebviewWindowBuilder::new(&app, "progress", url("progress"))
             .title("Formora")
             .inner_size(380.0, 260.0)
-            .resizable(false)
+            // Not `resizable(false)`: that leaves a white strip where the invisible frame is. Min and max size pin it instead.
+            .min_inner_size(380.0, 260.0)
+            .max_inner_size(380.0, 260.0)
             .decorations(false)
             .always_on_top(true)
             .skip_taskbar(true)
@@ -221,5 +223,28 @@ pub fn window_destroyed(app: &AppHandle, label: &str) {
     // Oneshot runs end with their last window (and a finished queue).
     if s.oneshot.load(Ordering::SeqCst) && app.webview_windows().is_empty() && !s.queue.busy() {
         app.exit(0);
+        return;
     }
+    trim_memory_later(app);
+}
+
+/// Back in the tray: give the pages the windows used back to the system, so the idle process stays small.
+/// (The allocator keeps freed memory in the working set otherwise.) Only the working set shrinks; nothing is lost.
+pub fn trim_memory_later(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            // A hidden menu window kept ready does not count: only visible work keeps the pages in use.
+            if app.webview_windows().keys().all(|l| l == "menu") {
+                // SAFETY: documented call; -1 means "trim to the minimum".
+                unsafe {
+                    windows_sys::Win32::System::Threading::SetProcessWorkingSetSize(windows_sys::Win32::System::Threading::GetCurrentProcess(), usize::MAX, usize::MAX);
+                }
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = app;
 }
