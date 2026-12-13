@@ -7,7 +7,8 @@ fn main() {
 /// tauri-build embeds the Windows manifest (Common Controls v6) into binaries only.
 /// Without it the test exe does not start (STATUS_ENTRYPOINT_NOT_FOUND), so the same resource is handed to the tests.
 fn tests_get_manifest() {
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+    // MSVC: recent tauri-build already links the resource into the tests; a second copy fails with CVT1100.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") || std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu") {
         return;
     }
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());

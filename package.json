@@ -11,13 +11,13 @@
   },
   "devDependencies": {
     "@resvg/resvg-js": "2.6.2",
-    "@tauri-apps/cli": "2.12.4",
+    "@tauri-apps/cli": "2.13.1",
     "lucide-static": "1.88.0",
     "typescript": "5.9.3",
     "vite": "6.4.6",
     "vitest": "3.2.7"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.12.4"
+    "@tauri-apps/api": "2.13.0"
   }
 }
