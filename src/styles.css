@@ -211,3 +211,13 @@ html.menu-html, html.menu-html body { background: transparent; }
 .keys { display: flex; flex-direction: column; gap: 6px; }
 .key-row { display: flex; align-items: center; gap: 10px; }
 .key-row .keycap { min-width: 80px; }
+
+.ph-side .segmented { display: flex; width: 100%; }
+.ph-side .segmented .seg { flex: 1; min-width: 0; padding: 0 4px; text-align: center; }
+.ph-side .tabs .seg { padding: 0 6px; }
+.ph-out .check-row { padding: 2px 0; }
+
+.wh4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mini-l { min-width: 0; }
+.mini-l .num-in { width: 100%; }
+.set-row .range-box { width: 250px; min-width: 0; flex-shrink: 0; }

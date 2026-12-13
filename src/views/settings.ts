@@ -31,14 +31,16 @@ export async function mountSettings(): Promise<void> {
   const exclHost = h('div', { class: 'chips' });
   const drawExcl = () => {
     exclHost.replaceChildren(
-      ...cfg.excluded.map((p) => h('span', { class: 'chip removable' }, p, h('button', { class: 'chip-x', 'aria-label': t('win.close'), onclick: () => change(() => { cfg.excluded = cfg.excluded.filter((x) => x !== p); drawExcl(); }) }, svg(icons.close)))),
+      ...cfg.excluded.map((p) => h('span', { class: 'chip removable' }, p, h('button', { class: 'chip-x', 'aria-label': t('win.close'), onclick: () => change(() => { cfg.excluded = cfg.excluded.filter((x) => x !== p); drawExclAll(); }) }, svg(icons.close)))),
     );
   };
-  drawExcl();
+  const exclRow = h('div', { class: 'set-row' }, exclHost);
+  const drawExclAll = () => { drawExcl(); exclRow.hidden = cfg.excluded.length === 0; };
+  drawExclAll();
   const exclInput = h('input', { class: 'input', placeholder: init.platform === 'windows' ? 'photoshop.exe' : 'gimp', 'aria-label': t('set.excluded') }) as HTMLInputElement;
   const addExcl = () => {
     const v = exclInput.value.trim().toLowerCase();
-    if (v && !cfg.excluded.includes(v)) change(() => { cfg.excluded.push(v); drawExcl(); });
+    if (v && !cfg.excluded.includes(v)) change(() => { cfg.excluded.push(v); drawExclAll(); });
     exclInput.value = '';
   };
   exclInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') addExcl(); });
@@ -55,7 +57,7 @@ export async function mountSettings(): Promise<void> {
       init.platform === 'windows'
         ? row(t('set.excluded'), t('set.excluded.hint'), h('div', { class: 'excl-add' }, exclInput, h('button', { class: 'btn small', onclick: addExcl }, svg(icons.plus), t('set.add'))), 'col')
         : null,
-      init.platform === 'windows' ? h('div', { class: 'set-row' }, exclHost) : null,
+      init.platform === 'windows' ? exclRow : null,
       init.platform === 'windows' ? row(t('set.fullscreen'), t('set.fullscreen.hint'), switchEl(cfg.overFullscreen, (v) => change(() => (cfg.overFullscreen = v)), t('set.fullscreen'))) : null,
       init.platform === 'windows' ? row(t('set.prewarm'), t('set.prewarm.hint'), switchEl(cfg.menuPrewarm, (v) => change(() => (cfg.menuPrewarm = v)), t('set.prewarm'))) : null,
     ),

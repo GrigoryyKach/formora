@@ -166,7 +166,7 @@ export async function mountVideo(tool: string, audioOnly: boolean): Promise<void
     readouts.frame.textContent = snap ? `${t('vd.frame')} ${frameAt(cur) + 1} / ${frames.length}` : '';
     if (document.activeElement !== inField) inField.value = fmtTime(st.tin);
     if (document.activeElement !== outField) outField.value = fmtTime(st.tout);
-    const n = snap ? frameAt(st.tout - 1e-6) - frameAt(st.tin) + 1 : 0;
+    const n = snap ? frameAt(st.tout - 1e-4) - frameAt(st.tin) + 1 : 0;
     keptTag.textContent = `${t('vd.kept')}: ${fmtTime(Math.max(0, st.tout - st.tin))}${snap ? ` · ${Math.max(0, n)} ${t('vd.frames')}` : ''}`;
     if (st.fast && info.fastOk) {
       const k = keyAtOrBefore(st.tin);
@@ -186,7 +186,7 @@ export async function mountVideo(tool: string, audioOnly: boolean): Promise<void
   };
 
   let dragging: 'in' | 'out' | 'head' | null = null;
-  const setIn = (x: number) => { st.tin = Math.min(snapTime(x, false), Math.max(0, bound(frameAt(st.tout - 1e-6)))); if (st.tin >= st.tout) st.tin = Math.max(0, bound(frameAt(st.tout - 1e-6))); };
+  const setIn = (x: number) => { st.tin = Math.min(snapTime(x, false), Math.max(0, bound(frameAt(st.tout - 1e-4)))); if (st.tin >= st.tout) st.tin = Math.max(0, bound(frameAt(st.tout - 1e-4))); };
   const setOut = (x: number) => { let o = snapTime(x, true); if (o <= st.tin) o = snap ? bound(frameAt(st.tin) + 1) : Math.min(end, st.tin + 0.001); st.tout = o; };
   track.addEventListener('pointerdown', (e) => {
     const tgt = e.target as HTMLElement;
@@ -198,7 +198,7 @@ export async function mountVideo(tool: string, audioOnly: boolean): Promise<void
     if (!dragging) return;
     const x = timeAt(e.clientX);
     if (dragging === 'in') { setIn(x); seek(st.tin); }
-    else if (dragging === 'out') { setOut(x); seek(Math.max(st.tin, snap ? bound(frameAt(st.tout - 1e-6)) : st.tout)); }
+    else if (dragging === 'out') { setOut(x); seek(Math.max(st.tin, snap ? bound(frameAt(st.tout - 1e-4)) : st.tout)); }
     else seek(snap ? frames[frameAt(x)] : x);
   };
   track.addEventListener('pointermove', move);
@@ -210,10 +210,11 @@ export async function mountVideo(tool: string, audioOnly: boolean): Promise<void
     if (x === null) { updateReadouts(); return; }
     if (isOut) setOut(x); else setIn(x);
     el.blur();
-    seek(isOut ? Math.max(st.tin, bound(frameAt(st.tout - 1e-6))) : st.tin);
+    seek(isOut ? Math.max(st.tin, bound(frameAt(st.tout - 1e-4))) : st.tin);
   };
   for (const [el, o] of [[inField, false], [outField, true]] as [HTMLInputElement, boolean][]) {
     el.addEventListener('change', () => commitField(el, o));
+    el.addEventListener('focus', () => setTimeout(() => el.select(), 0));
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.stopPropagation(); commitField(el, o); } else e.stopPropagation(); });
   }
 
@@ -261,7 +262,7 @@ export async function mountVideo(tool: string, audioOnly: boolean): Promise<void
   const setPlayIcon = (p: boolean) => { playBtn.replaceChildren(svg(p ? icons.pause : icons.play)); };
   const tick = () => {
     cur = clamp(video.currentTime, 0, end);
-    if (cur >= st.tout - 1e-3 && !video.paused) { video.pause(); seek(snap ? bound(frameAt(st.tout - 1e-6)) : st.tout); setPlayIcon(false); return; }
+    if (cur >= st.tout - 1e-3 && !video.paused) { video.pause(); seek(snap ? bound(frameAt(st.tout - 1e-4)) : st.tout); setPlayIcon(false); return; }
     updateReadouts();
     if (!video.paused) raf = requestAnimationFrame(tick);
   };
@@ -362,7 +363,7 @@ export async function mountVideo(tool: string, audioOnly: boolean): Promise<void
   const drawTool = () => {
     if (active === 'trim') {
       toolBox.replaceChildren(h('p', { class: 'hint' }, isAudio ? t('vd.trimHintAudio') : t('vd.trimHint')),
-        h('div', { class: 'keys' }, ...[['Space', t('vd.play')], ['← →', t('vd.keyFrame')], ['Shift ← →', t('vd.keySecond')], ['J K L', t('vd.keyJkl')], ['I O', t('vd.keyIo')], ['Home End', t('vd.keyEnds')]].map(([k, d]) => h('div', { class: 'key-row' }, h('span', { class: 'keycap' }, k), h('span', { class: 'hint' }, d)))));
+        h('div', { class: 'keys' }, ...[['Space', t('vd.play')], ...(isAudio ? [] : [['← →', t('vd.keyFrame')]]), ['Shift ← →', t('vd.keySecond')], ['J K L', t('vd.keyJkl')], ['I O', t('vd.keyIo')], ['Home End', t('vd.keyEnds')]].map(([k, d]) => h('div', { class: 'key-row' }, h('span', { class: 'keycap' }, k), h('span', { class: 'hint' }, d)))));
     } else if (active === 'crop') {
       toolBox.replaceChildren(
         h('div', { class: 'sec-title' }, t('vd.cropArea')),
@@ -408,7 +409,7 @@ export async function mountVideo(tool: string, audioOnly: boolean): Promise<void
 
   const drawTabs = () => {
     const names: Tool[] = isAudio ? ['trim'] : ['trim', 'crop', 'compress', 'gif'];
-    tabs.replaceChildren(...names.map((k) => h('button', { class: `seg${k === active ? ' active' : ''}`, onclick: () => { active = k; if (k === 'gif' && st.format !== 'gif') st.format = 'gif'; else if (k !== 'gif' && st.format === 'gif') st.format = 'mp4'; refresh(); } }, t(`edit.${k}` as 'edit.trim'))));
+    tabs.replaceChildren(...names.map((k) => h('button', { class: `seg${k === active ? ' active' : ''}`, onclick: () => { active = k; if (k === 'gif' && st.format !== 'gif') st.format = 'gif'; else if (k !== 'gif' && st.format === 'gif') st.format = 'mp4'; refresh(); } }, k === 'crop' ? t('edit.cropVideo') : t(`edit.${k}` as 'edit.trim'))));
     if (isAudio) tabs.hidden = true;
   };
   const refresh = () => { drawTabs(); drawTool(); drawOut(); placeCrop(); updateReadouts(); };

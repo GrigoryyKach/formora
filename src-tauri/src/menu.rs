@@ -125,7 +125,14 @@ pub fn show(app: &AppHandle, x: i32, y: i32, at: Instant, files: Vec<PathBuf>) {
     // Keep the whole window on the monitor; the ring is then drawn where the pointer is inside the window.
     let left = (x - pw / 2).clamp(mx, (mx + mw - pw).max(mx));
     let top = (y - ph / 2).clamp(my, (my + mh - ph).max(my));
-    let center = ((x - left) as f64 / scale, (y - top) as f64 / scale);
+    // Near a screen edge the window cannot be centred on the pointer; then the ring moves inside the window so
+    // that none of it is cut off (the pointer is no longer exactly in the middle, which does not matter).
+    let l = lists_for(&files);
+    let outer = if l.targets.len() > 8 { 236.0 } else { 160.0 };
+    let (lo_x, hi_x) = (outer + 10.0, W - outer - 10.0);
+    let (lo_y, hi_y) = (outer + 44.0, H - outer - 10.0);
+    let raw = ((x - left) as f64 / scale, (y - top) as f64 / scale);
+    let center = (raw.0.clamp(lo_x, hi_x.max(lo_x)), raw.1.clamp(lo_y, hi_y.max(lo_y)));
     {
         let mut m = s.menu.lock().unwrap_or_else(|e| e.into_inner());
         m.visible = true;

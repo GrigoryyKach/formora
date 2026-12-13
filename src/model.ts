@@ -8,13 +8,15 @@ export type Mode = 'convert' | 'edit';
 
 const EDIT_ICON: Record<string, IconName> = { crop: 'crop', resize: 'resize', compress: 'compress', trim: 'trim', gif: 'gif' };
 
-export function labelOf(mode: Mode, id: string): string {
-  return mode === 'convert' ? id.toUpperCase() : t(`edit.${id}` as 'edit.crop');
+export function labelOf(mode: Mode, id: string, kind: string | null = null): string {
+  if (mode === 'convert') return id.toUpperCase();
+  if (id === 'crop' && kind === 'video') return t('edit.cropVideo');
+  return t(`edit.${id}` as 'edit.crop');
 }
 
 export function segments(mode: Mode, lists: Lists): Seg[] {
   if (mode === 'convert') return lists.targets.map((id) => ({ id, label: labelOf('convert', id) }));
-  return lists.edits.map((id) => ({ id, label: labelOf('edit', id), icon: EDIT_ICON[id] ?? 'pencil' }));
+  return lists.edits.map((id) => ({ id, label: labelOf('edit', id, lists.kind), icon: EDIT_ICON[id] ?? 'pencil' }));
 }
 
 export function centerOf(mode: Mode): { icon: IconName; label: string } {
@@ -25,7 +27,7 @@ export function centerOf(mode: Mode): { icon: IconName; label: string } {
 export function caption(mode: Mode, lists: Lists | null, active: string | null): string {
   if (!lists || !lists.files.length) return t('menu.waiting');
   if (active === 'center') return mode === 'convert' ? t('menu.toEdit') : t('menu.toConvert');
-  if (active) return mode === 'convert' ? t('menu.dropConvert', { fmt: active.toUpperCase() }) : t('menu.dropEdit', { action: labelOf('edit', active) });
+  if (active) return mode === 'convert' ? t('menu.dropConvert', { fmt: active.toUpperCase() }) : t('menu.dropEdit', { action: labelOf('edit', active, lists.kind) });
   const n = mode === 'convert' ? lists.targets.length : lists.edits.length;
   if (!n) return mode === 'convert' ? t('menu.noTargets') : t('menu.noEdits');
   return mode === 'convert' ? t('menu.hintConvert') : t('menu.hintEdit');

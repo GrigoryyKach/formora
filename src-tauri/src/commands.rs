@@ -52,6 +52,10 @@ pub fn handle_args(app: &AppHandle, args: &[String], cwd: Option<&str>) {
         let p = PathBuf::from(s);
         if p.is_absolute() { p } else { cwd.map(|c| Path::new(c).join(&p)).unwrap_or(p) }
     };
+    // `--tool <id>` picks the tool `--edit` opens with (default: the first one for the file kind).
+    let tool_arg = args.iter().position(|a| a == "--tool").and_then(|p| args.get(p + 1)).cloned();
+    #[cfg(any(debug_assertions, feature = "debug-menu"))]
+    let to_edit_mode = args.iter().any(|a| a == "--debug-menu-edit");
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -67,14 +71,15 @@ pub fn handle_args(app: &AppHandle, args: &[String], cwd: Option<&str>) {
                 let files: Vec<PathBuf> = args[i + 1..].iter().take_while(|a| !a.starts_with("--")).map(abs).collect();
                 i += files.len();
                 let files = menu::only_files(&files);
-                let tool = formats::edits_for(&files).first().copied().unwrap_or("crop");
+                let available = formats::edits_for(&files);
+                let tool = tool_arg.as_deref().and_then(|w| available.iter().find(|a| **a == w).copied()).or_else(|| available.first().copied()).unwrap_or("crop");
                 crate::windows::open_editor(app, files, tool);
             }
             #[cfg(any(debug_assertions, feature = "debug-menu"))]
             "--debug-show-menu" => {
                 let files: Vec<PathBuf> = args[i + 1..].iter().take_while(|a| !a.starts_with("--")).map(abs).collect();
                 i += files.len();
-                debug_show_menu(app, menu::only_files(&files));
+                debug_show_menu(app, menu::only_files(&files), to_edit_mode);
             }
             _ => {}
         }
@@ -84,7 +89,7 @@ pub fn handle_args(app: &AppHandle, args: &[String], cwd: Option<&str>) {
 
 /// Test aid: shows the menu at the pointer (or the middle of the screen) for the given files, as if they were being dragged.
 #[cfg(any(debug_assertions, feature = "debug-menu"))]
-fn debug_show_menu(app: &AppHandle, files: Vec<PathBuf>) {
+fn debug_show_menu(app: &AppHandle, files: Vec<PathBuf>, edit_mode: bool) {
     let (x, y) = app
         .cursor_position()
         .map(|p| (p.x as i32, p.y as i32))
@@ -92,6 +97,10 @@ fn debug_show_menu(app: &AppHandle, files: Vec<PathBuf>) {
     let app2 = app.clone();
     std::thread::spawn(move || {
         menu::show(&app2, x, y, std::time::Instant::now(), files);
+        if edit_mode {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            let _ = tauri::Emitter::emit_to(&app2, "menu", "menu:mode", ());
+        }
         std::thread::sleep(std::time::Duration::from_secs(45));
         menu::close(&app2);
     });

@@ -25,6 +25,8 @@ export async function mountMenu(): Promise<void> {
   let mode: Mode = 'convert';
   let active: string | null = null;
   let dwell = 0;
+  // The menu opens with the pointer on the centre: the dwell only counts after the pointer has left it once.
+  let armed = false;
   let cx = W / 2;
   let cy = H / 2;
 
@@ -44,7 +46,8 @@ export async function mountMenu(): Promise<void> {
     cap.textContent = caption(mode, lists, id);
     clearTimeout(dwell);
     // Clicking is impossible while dragging, so resting on the centre switches the mode.
-    if (id === 'center') dwell = window.setTimeout(toggle, DWELL_MS);
+    if (id !== 'center') armed = true;
+    else if (armed) dwell = window.setTimeout(toggle, DWELL_MS);
   };
 
   const toggle = () => {
@@ -64,6 +67,7 @@ export async function mountMenu(): Promise<void> {
     cx = i.cx;
     cy = i.cy;
     active = null;
+    armed = false;
     stage.style.setProperty('--cx', `${cx}px`);
     stage.style.setProperty('--cy', `${cy}px`);
     ring.el.style.left = `${cx - W / 2}px`;
@@ -118,9 +122,8 @@ export async function mountMenu(): Promise<void> {
       void api.runAction(mode, id, lists.files.map((f) => f.path));
     }
   });
+  stage.addEventListener('pointerleave', () => setActive(null));
   stage.addEventListener('pointermove', (e) => {
-    const dpr = window.devicePixelRatio || 1;
-    void dpr;
     setActive(ring.hit(e.clientX - cx, e.clientY - cy));
   });
 

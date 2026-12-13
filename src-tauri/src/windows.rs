@@ -180,7 +180,12 @@ pub fn open_editor(app: &AppHandle, files: Vec<PathBuf>, tool: &str) {
     let app2 = app.clone();
     std::thread::spawn(move || {
         let title = files.first().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Formora".into());
-        let r = normal_window(&app2, &label, "editor", &format!("{title} - Formora"), (1100.0, 720.0), (860.0, 560.0));
+        // Several files get the small "batch" dialog, one file the full editor.
+        let r = if files.len() > 1 {
+            normal_window(&app2, &label, "editor", "Formora", (460.0, 420.0), (420.0, 360.0))
+        } else {
+            normal_window(&app2, &label, "editor", &format!("{title} - Formora"), (1100.0, 720.0), (860.0, 560.0))
+        };
         if r.is_err() {
             if let Ok(mut s) = shared(&app2).sessions.lock() {
                 s.remove(&label);

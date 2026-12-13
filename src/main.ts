@@ -6,6 +6,10 @@ import { winLabel } from './common';
 const view = new URLSearchParams(location.search).get('w') ?? 'panel';
 if (view === 'menu') document.documentElement.classList.add('menu-html');
 
+// A script error must not pass silently: show it, so it can be reported.
+window.addEventListener('error', (e) => void import('./common').then((c) => c.toast(`Error: ${e.message}`, 8000)));
+window.addEventListener('unhandledrejection', (e) => void import('./common').then((c) => c.toast(`Error: ${String(e.reason)}`, 8000)));
+
 async function start(): Promise<void> {
   switch (view) {
     case 'menu':
