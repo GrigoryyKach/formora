@@ -14,6 +14,7 @@ pub fn tr(lang: &str, key: &str) -> &'static str {
         "toast.show" => ("Show in folder", "Показать в папке", "Показати в папці"),
         "toast.details" => ("Details", "Подробнее", "Докладніше"),
         "toast.cancelled" => ("Cancelled", "Отменено", "Скасовано"),
+        "toast.noaudio" => ("This video has no sound", "В видео нет звука", "У відео немає звуку"),
         "toast.update" => ("A new version is available", "Доступна новая версия", "Доступна нова версія"),
         _ => ("", "", ""),
     };

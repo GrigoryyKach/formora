@@ -65,7 +65,7 @@ fn targets_depend_on_the_kind_and_skip_the_own_format() {
     // jpeg is the same format as jpg
     assert!(!targets_for(&[p("a.JPEG")]).contains(&"jpg"));
     let v = targets_for(&[p("clip.mkv")]);
-    assert_eq!(v, vec!["mp4", "webm", "mov", "gif", "mp3", "m4a", "wav", "flac"]);
+    assert_eq!(v, vec!["mp4", "webm", "mov", "gif", "audio", "mp3", "m4a", "wav", "flac"]);
     assert_eq!(targets_for(&[p("s.flac")]), vec!["mp3", "wav", "ogg", "opus", "m4a"]);
 }
 
@@ -587,4 +587,23 @@ fn newer_release_tags() {
     use formora_lib::config::is_newer;
     assert!(is_newer("v1.0.1", "1.0.0") && is_newer("v1.1.0", "1.0.9") && is_newer("2.0", "1.9.9"));
     assert!(!is_newer("v1.0.0", "1.0.0") && !is_newer("v0.9.9", "1.0.0") && !is_newer("v1.0.0-rc1", "1.0.0"));
+}
+
+#[test]
+fn extracted_audio_goes_into_the_native_container_of_its_codec() {
+    for (codec, ext) in [("aac", "m4a"), ("alac", "m4a"), ("mp3", "mp3"), ("opus", "opus"), ("vorbis", "ogg"), ("flac", "flac"), ("pcm_s16le", "wav"), ("pcm_s24le", "wav"), ("pcm_s16be", "mka"), ("ac3", "mka"), ("eac3", "mka"), ("dts", "mka"), ("wmav2", "mka"), ("", "mka")] {
+        assert_eq!(extract_ext(codec), ext, "{codec}");
+    }
+    // "audio" is offered for video only, never for audio files or a mix.
+    assert!(targets_for(&[p("a.mp4")]).contains(&"audio"));
+    assert!(!targets_for(&[p("a.mp3")]).contains(&"audio"));
+    assert!(!targets_for(&[p("a.mp4"), p("b.mp3")]).contains(&"audio"));
+    // The copy is used whenever the codec fits the container.
+    let mut pr = probe_h264_aac();
+    for (codec, ext) in [("aac", "m4a"), ("mp3", "mp3"), ("opus", "opus"), ("vorbis", "ogg"), ("flac", "flac"), ("pcm_s16le", "wav"), ("ac3", "mka")] {
+        pr.audio.as_mut().unwrap().codec = codec.into();
+        let a = &plan(&MediaSpec { format: ext.into(), ..Default::default() }, &pr, true).steps[0].args;
+        assert!(has(a, &["-c:a", "copy"]), "{codec} -> {ext} is copied: {a:?}");
+        assert!(a.contains(&"-vn".to_string()), "{codec}");
+    }
 }

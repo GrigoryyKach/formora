@@ -281,3 +281,57 @@ fn picture_files_through_ffmpeg() {
         eprintln!("SKIPPED avif: this ffmpeg has no libaom-av1");
     }
 }
+
+/// MD5 of the first audio track as stored (packets), whatever the container.
+fn audio_md5(t: &Tools, file: &Path) -> String {
+    ff(t, &["-i", file.to_str().unwrap(), "-map", "0:a:0", "-c", "copy", "-f", "md5", "-"]).trim().to_string()
+}
+
+#[test]
+fn extracting_audio_copies_the_track_into_the_right_container() {
+    let Some(t) = tools() else { return };
+    let dir = scratch("extract");
+    let cancel = AtomicBool::new(false);
+    let pid = AtomicU32::new(0);
+    // (video container, audio encoder, codec name reported by ffprobe)
+    let cases: &[(&str, &[&str], &str)] = &[
+        ("mp4", &["-c:a", "aac"], "aac"),
+        ("mkv", &["-c:a", "libmp3lame"], "mp3"),
+        ("webm", &["-c:a", "libopus"], "opus"),
+        ("webm", &["-c:a", "libvorbis"], "vorbis"),
+        ("mkv", &["-c:a", "flac"], "flac"),
+        ("mov", &["-c:a", "pcm_s16le"], "pcm_s16le"),
+        ("mkv", &["-c:a", "ac3"], "ac3"),
+    ];
+    for (i, (container, enc, codec)) in cases.iter().enumerate() {
+        let clip = dir.join(format!("clip{i}.{container}"));
+        let vcodec: &[&str] = if *container == "webm" { &["-c:v", "libvpx-vp9", "-b:v", "200k"] } else { &["-c:v", "libx264", "-pix_fmt", "yuv420p"] };
+        let mut args = vec!["-f", "lavfi", "-i", "testsrc2=size=160x120:rate=25:duration=2", "-f", "lavfi", "-i", "sine=frequency=440:duration=2"];
+        args.extend(vcodec);
+        args.extend(*enc);
+        args.push(clip.to_str().unwrap());
+        ff(&t, &args);
+        let probe = probe(&t, &clip).unwrap();
+        let reported = probe.audio.as_ref().unwrap().codec.clone();
+        assert_eq!(&reported, codec);
+        let ext = extract_ext(&reported);
+        let dst = dir.join(format!("out{i}.{ext}.part"));
+        let spec = MediaSpec { format: ext.into(), ..Default::default() };
+        let plan = build_plan(&clip, &dst, &probe, &spec, true, &dir);
+        assert!(plan.steps[0].args.windows(2).any(|w| w[0] == "-c:a" && w[1] == "copy"), "{codec}: not copied");
+        run_plan(&t, &plan, &cancel, &pid, &mut |_| {}).unwrap_or_else(|e| panic!("{codec} -> {ext}: {e:?}"));
+        let out = formora_lib::ffmpeg::probe(&t, &dst).unwrap();
+        assert!(out.video.is_none(), "{codec}: no picture");
+        assert_eq!(out.audio.as_ref().unwrap().codec, reported, "{codec}: same codec");
+        assert_eq!(audio_md5(&t, &dst), audio_md5(&t, &clip), "{codec} -> .{ext}: the audio is bit for bit the same");
+    }
+}
+
+#[test]
+fn a_video_without_sound_has_no_audio_track_to_extract() {
+    let Some(t) = tools() else { return };
+    let dir = scratch("silent");
+    let clip = dir.join("mute.mp4");
+    ff(&t, &["-f", "lavfi", "-i", "testsrc2=size=160x120:rate=25:duration=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", clip.to_str().unwrap()]);
+    assert!(probe(&t, &clip).unwrap().audio.is_none());
+}

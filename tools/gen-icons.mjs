@@ -11,7 +11,7 @@ const names = {
   stepBack: 'step-back', stepForward: 'step-forward', prev: 'chevron-left', next: 'chevron-right',
   volume: 'volume-2', mute: 'volume-x', lock: 'lock', unlock: 'lock-open', save: 'save', saveAll: 'save-all',
   plus: 'plus', gif: 'image-play', info: 'info', alert: 'triangle-alert', pencil: 'pencil', trash: 'trash-2',
-  panel: 'layout-panel-top',
+  panel: 'layout-panel-top', audio: 'audio-lines',
 };
 
 const version = JSON.parse(readFileSync('node_modules/lucide-static/package.json', 'utf8')).version;

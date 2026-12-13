@@ -32,19 +32,42 @@ pub struct Download {
 
 pub const BUILD_TAG: &str = "autobuild-2026-12-12-12-49";
 
+/// The "shared" flavour of the same GPL build: `ffmpeg` and `ffprobe` share their libraries instead of each carrying
+/// a copy, so the install is about half the size. Same codecs and options.
 pub const WIN64: Download = Download {
-    url: "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-12-12-49/ffmpeg-N-129927-g09108af8f4-win64-gpl.zip",
-    sha256: "bf1118abdd2ae7ac68500adb62d526800acb2f4a070307ad7290c6cd99ed49c7",
-    size: 206_202_202,
-    archive: "ffmpeg-win64.zip",
+    url: "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-12-12-49/ffmpeg-N-129927-g09108af8f4-win64-gpl-shared.zip",
+    sha256: "e58c1eeefd7bdcdf04494b64dbc48a8a60a6e643fbc916500b7d4d1ab5b19fbf",
+    size: 92_616_001,
+    archive: "ffmpeg-win64-shared.zip",
 };
 
 pub const LINUX64: Download = Download {
-    url: "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-12-12-49/ffmpeg-N-129927-g09108af8f4-linux64-gpl.tar.xz",
-    sha256: "2216b034d706832cfb1dec7d1c6e1da78a224ac937bc0ffcb76d6056617ef3e4",
-    size: 64_806_400,
-    archive: "ffmpeg-linux64.tar.xz",
+    url: "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-12-12-49/ffmpeg-N-129927-g09108af8f4-linux64-gpl-shared.tar.xz",
+    sha256: "46959c8751ea47b7e6855996c48f8dcc7dfb9edc8050612974603c12258ce3aa",
+    size: 55_097_220,
+    archive: "ffmpeg-linux64-shared.tar.xz",
 };
+
+/// Written next to our own copy; a copy without it is an older (static) install and is removed.
+pub const INSTALL_MARK: &str = "formora-install.txt";
+
+pub fn install_mark() -> String {
+    format!("{BUILD_TAG} shared")
+}
+
+/// Removes an older copy of ours in `<data_dir>/ffmpeg` (the static build of 1.0.0) so that the next need asks
+/// for the new one. Only our own folder is touched, never the PATH or a configured copy.
+pub fn drop_outdated_own_copy(data_dir: &Path) -> bool {
+    let own = data_dir.join("ffmpeg");
+    if !own.is_dir() {
+        return false;
+    }
+    let current = std::fs::read_to_string(own.join(INSTALL_MARK)).map(|s| s.trim() == install_mark()).unwrap_or(false);
+    if current {
+        return false;
+    }
+    std::fs::remove_dir_all(&own).is_ok()
+}
 
 pub fn download_for_platform() -> &'static Download {
     if cfg!(windows) { &WIN64 } else { &LINUX64 }
@@ -91,6 +114,12 @@ pub fn find_on_path(name: &str) -> Option<PathBuf> {
 pub fn command(program: &Path) -> Command {
     let mut c = Command::new(program);
     c.stdin(Stdio::null());
+    // Our own Linux copy keeps its shared libraries in `../lib`.
+    #[cfg(not(windows))]
+    if let Some(lib) = program.parent().and_then(|b| b.parent()).map(|r| r.join("lib")).filter(|l| l.is_dir()) {
+        let old = std::env::var("LD_LIBRARY_PATH").unwrap_or_default();
+        c.env("LD_LIBRARY_PATH", if old.is_empty() { lib.display().to_string() } else { format!("{}:{old}", lib.display()) });
+    }
     #[cfg(windows)]
     c.creation_flags(CREATE_NO_WINDOW);
     c
@@ -403,7 +432,21 @@ pub fn secs(t: f64) -> String {
     if s.is_empty() { "0".into() } else { s.to_string() }
 }
 
-pub const AUDIO_ONLY: &[&str] = &["mp3", "m4a", "wav", "flac", "ogg", "opus"];
+pub const AUDIO_ONLY: &[&str] = &["mp3", "m4a", "wav", "flac", "ogg", "opus", "mka"];
+
+/// File extension for "Extract audio": the track is copied unchanged into the native container of its codec.
+/// AC-3, E-AC-3, DTS and anything unknown cannot live in an `.m4a`, so they go into Matroska audio (`.mka`).
+pub fn extract_ext(codec: &str) -> &'static str {
+    match codec {
+        "aac" | "alac" => "m4a",
+        "mp3" => "mp3",
+        "opus" => "opus",
+        "vorbis" => "ogg",
+        "flac" => "flac",
+        "pcm_u8" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" | "pcm_f32le" | "pcm_f64le" => "wav",
+        _ => "mka",
+    }
+}
 
 pub fn is_audio_target(fmt: &str) -> bool {
     AUDIO_ONLY.contains(&fmt)
@@ -435,7 +478,9 @@ fn audio_copy_ok(fmt: &str, a: &AudioInfo) -> bool {
         "webm" => matches!(c, "opus" | "vorbis"),
         "mkv" => true,
         "mp3" => c == "mp3",
-        "m4a" => c == "aac",
+        "m4a" => matches!(c, "aac" | "alac"),
+        "wav" => c.starts_with("pcm_") && c.ends_with("le") || c == "pcm_u8",
+        "mka" => true,
         "flac" => c == "flac",
         "ogg" => c == "vorbis",
         "opus" => c == "opus",
@@ -448,6 +493,7 @@ fn container_flags(fmt: &str) -> Vec<String> {
         "mp4" => vec![s("-movflags"), s("+faststart"), s("-f"), s("mp4")],
         "mov" => vec![s("-movflags"), s("+faststart"), s("-f"), s("mov")],
         "mkv" => vec![s("-f"), s("matroska")],
+        "mka" => vec![s("-f"), s("matroska")],
         "webm" => vec![s("-f"), s("webm")],
         "mp3" => vec![s("-f"), s("mp3")],
         "m4a" => vec![s("-f"), s("ipod")],
@@ -465,7 +511,7 @@ fn audio_codec_args(fmt: &str, mp3_kbps: u32) -> Vec<String> {
         "mp3" => vec![s("-c:a"), s("libmp3lame"), s("-b:a"), format!("{mp3_kbps}k")],
         "m4a" | "mp4" | "mov" | "mkv" => vec![s("-c:a"), s("aac"), s("-b:a"), s("192k")],
         "wav" => vec![s("-c:a"), s("pcm_s16le")],
-        "flac" => vec![s("-c:a"), s("flac")],
+        "flac" | "mka" => vec![s("-c:a"), s("flac")],
         "ogg" => vec![s("-c:a"), s("libvorbis"), s("-q:a"), s("5")],
         "opus" | "webm" => vec![s("-c:a"), s("libopus"), s("-b:a"), s("128k")],
         _ => Vec::new(),

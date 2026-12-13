@@ -14,11 +14,11 @@ pub enum Kind {
 
 pub const IMAGE_EXT: &[&str] = &["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff", "ico", "avif", "heic", "heif"];
 pub const VIDEO_EXT: &[&str] = &["mp4", "mov", "mkv", "webm", "avi", "wmv", "flv", "m4v", "ts"];
-pub const AUDIO_EXT: &[&str] = &["mp3", "wav", "flac", "ogg", "opus", "m4a", "aac", "wma"];
+pub const AUDIO_EXT: &[&str] = &["mp3", "wav", "flac", "ogg", "opus", "m4a", "aac", "wma", "mka"];
 
 /// Target format ids in the order the menu shows them.
 pub const IMAGE_TARGETS: &[&str] = &["png", "jpg", "webp", "bmp", "tiff", "ico", "avif", "pdf"];
-pub const VIDEO_TARGETS: &[&str] = &["mp4", "webm", "mkv", "mov", "gif", "mp3", "m4a", "wav", "flac"];
+pub const VIDEO_TARGETS: &[&str] = &["mp4", "webm", "mkv", "mov", "gif", "audio", "mp3", "m4a", "wav", "flac"];
 pub const AUDIO_TARGETS: &[&str] = &["mp3", "wav", "flac", "ogg", "opus", "m4a"];
 
 /// Lower-case extension without the dot, with spelling variants folded together (`jpeg` -> `jpg`, `tif` -> `tiff`).

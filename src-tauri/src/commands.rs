@@ -42,8 +42,36 @@ pub fn do_convert(app: &AppHandle, files: Vec<PathBuf>, target: &str) {
         crate::windows::open_ffmpeg_dialog(app);
         return;
     }
+    if target == "audio" {
+        // "Extract audio": the output container depends on the codec of the first audio track, so look at each file first.
+        let app2 = app.clone();
+        std::thread::spawn(move || extract_audio(&app2, files));
+        return;
+    }
     let jobs = files.into_iter().map(|src| NewJob { kind: JobKind::Convert { src, target: target.to_string() }, dst: None }).collect();
     queue::enqueue(app, jobs);
+}
+
+/// Queues one copy job per video that has sound, named after the codec of its first audio track.
+fn extract_audio(app: &AppHandle, files: Vec<PathBuf>) {
+    let Some(tools) = state::tools(app) else { return };
+    let mut jobs = Vec::new();
+    let mut silent = false;
+    for src in files {
+        match crate::ffmpeg::probe(&tools, &src) {
+            Ok(p) => match p.audio {
+                Some(a) => jobs.push(NewJob { kind: JobKind::Convert { src, target: crate::ffmpeg::extract_ext(&a.codec).to_string() }, dst: None }),
+                None => silent = true,
+            },
+            Err(_) => jobs.push(NewJob { kind: JobKind::Convert { src, target: "mka".into() }, dst: None }),
+        }
+    }
+    if silent {
+        crate::notify::simple(app, crate::strings::tr(&state::lang(app), "toast.noaudio"));
+    }
+    if !jobs.is_empty() {
+        queue::enqueue(app, jobs);
+    }
 }
 
 /// Everything the command line, the single-instance hand-over and the debug command can ask for.
