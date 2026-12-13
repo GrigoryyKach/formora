@@ -222,7 +222,9 @@ fn seconds_are_plain_decimals() {
 // ───────────── ffmpeg: command lines ─────────────
 
 fn probe_h264_aac() -> Probe {
-    parse_probe(PROBE_CFR).unwrap()
+    let mut p = parse_probe(PROBE_CFR).unwrap();
+    p.format_name = "mov,mp4,m4a,3gp,3g2,mj2".into();
+    p
 }
 
 fn plan(spec: &MediaSpec, probe: &Probe, allow_copy: bool) -> Plan {
@@ -546,4 +548,36 @@ fn trigger_settings() {
     assert!(t.held & R_CTRL != 0);
     assert!(run(&mut t, &[Ev::Down(0, 0), Ev::Move(30, 0)]).is_empty());
     assert_eq!(run(&mut t, &[Ev::Key { bit: L_SHIFT, down: true }]), vec![Act::Show(30, 0)]);
+}
+
+#[test]
+fn variable_frame_rate_is_read_from_the_frame_times() {
+    let cfr = parse_packets(&(0..30).map(|i| format!("{:.6},K_", i as f64 * 1001.0 / 30000.0)).collect::<Vec<_>>().join("\n"));
+    assert!(!cfr.is_variable());
+    let vfr = parse_packets("0.0,K_\n0.044,__\n0.078,__\n0.100,__\n0.121,__\n0.151,__\n0.190,__");
+    assert!(vfr.is_variable());
+    assert!(!parse_packets("0.0,K_\n0.5,K_").is_variable());
+}
+
+#[test]
+fn containers_without_an_index_are_read_early_and_cut_by_decoding() {
+    let mut pr = probe_h264_aac();
+    pr.format_name = "mpegts".into();
+    pr.duration = 600.0;
+    let spec = MediaSpec { format: "mp4".into(), cut_in: Some(100.0), cut_out: Some(110.0), ..Default::default() };
+    let a = &plan(&spec, &pr, true).steps[0].args;
+    // input seek 20 s early, output seek 19.999 s into the decoded stream, output length 10 s
+    assert_eq!(a[idx(a, "-ss") + 1], "80");
+    let second = a.iter().rposition(|x| x == "-ss").unwrap();
+    assert!(second > idx(a, "-i") && a[second + 1] == "19.999" && a[idx(a, "-t") + 1] == "10");
+    // near the start there is nothing to read early
+    let a = &plan(&MediaSpec { cut_in: Some(5.0), ..spec.clone() }, &pr, true).steps[0].args;
+    assert_eq!(a.iter().filter(|x| *x == "-ss").count(), 1);
+    assert!(idx(a, "-ss") > idx(a, "-i") && a[idx(a, "-ss") + 1] == "4.999");
+    // stream copy is not offered there: the cut is exact
+    let a = &plan(&MediaSpec { fast: true, keyframe: Some(90.0), ..spec.clone() }, &pr, true).steps[0].args;
+    assert!(has(a, &["-c:v", "libx264"]));
+    assert!(!fast_cut_available(&pr));
+    pr.format_name = "matroska,webm".into();
+    assert!(fast_cut_available(&pr));
 }

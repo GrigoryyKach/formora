@@ -304,6 +304,20 @@ pub fn parse_packets(csv: &str) -> FrameIndex {
     idx
 }
 
+impl FrameIndex {
+    /// True when the gaps between frames are not all the same (variable frame rate). Container metadata cannot be
+    /// trusted for this (Matroska reports the nominal rate), so the real frame times decide.
+    pub fn is_variable(&self) -> bool {
+        if self.times.len() < 3 {
+            return false;
+        }
+        let mut d: Vec<f64> = self.times.windows(2).map(|w| w[1] - w[0]).collect();
+        d.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let median = d[d.len() / 2];
+        d.iter().any(|x| (x - median).abs() > 0.12 * median && (x - median).abs() > 0.001)
+    }
+}
+
 pub fn frame_index(tools: &Tools, path: &Path) -> Result<FrameIndex, String> {
     let out = command(&tools.ffprobe)
         .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,flags", "-of", "csv=p=0"])
@@ -493,11 +507,22 @@ pub fn build_plan(src: &Path, dst: &Path, probe: &Probe, spec: &MediaSpec, allow
     let fast_cut = cut && spec.fast;
 
     // Where reading starts and how long the kept part is.
+    // Containers without a real index (MPEG-TS, AVI, FLV, ASF) cannot be seeked to the frame: the demuxer may land
+    // after the requested time and the first frames would be lost. For them reading starts a safe margin earlier and
+    // the exact position is found by decoding (an output-side `-ss`).
+    let unreliable = !seek_is_exact(&probe.format_name);
+    let fast_cut = cut && spec.fast && !unreliable;
+    let mut out_ss: Option<f64> = None;
     let (ss, len): (Option<f64>, Option<f64>) = if !cut {
         (None, None)
     } else if fast_cut {
         let k = spec.keyframe.unwrap_or(c_in).min(c_in);
         (Some(k), Some((c_out - k).max(0.0)))
+    } else if unreliable {
+        let early = (c_in - SEEK_MARGIN).max(0.0);
+        let rest = c_in - early;
+        out_ss = if rest > 0.0 { Some((rest - 0.001).max(0.0)) } else { None };
+        (if early > 0.0 { Some(early) } else { None }, Some((c_out - c_in).max(0.0)))
     } else {
         let start = if c_in > 0.0 { Some((c_in - 0.001).max(0.0)) } else { None };
         (start, Some((c_out - c_in).max(0.0)))
@@ -510,7 +535,13 @@ pub fn build_plan(src: &Path, dst: &Path, probe: &Probe, spec: &MediaSpec, allow
     }
     input.extend([s("-i"), src.to_string_lossy().into_owned()]);
     // `-t` after the inputs is an output option: it counts output time, so the number of frames kept is exact.
-    let t_arg: Vec<String> = len.map(|l| vec![s("-t"), secs(l)]).unwrap_or_default();
+    let mut t_arg: Vec<String> = Vec::new();
+    if let Some(o) = out_ss {
+        t_arg.extend([s("-ss"), secs(o)]);
+    }
+    if let Some(l) = len {
+        t_arg.extend([s("-t"), secs(l)]);
+    }
 
     let dst_s = dst.to_string_lossy().into_owned();
     let mut a = base_args();
@@ -520,7 +551,7 @@ pub fn build_plan(src: &Path, dst: &Path, probe: &Probe, spec: &MediaSpec, allow
 
     if is_audio_target(fmt) {
         a.extend([s("-vn"), s("-map"), s("0:a:0")]);
-        let copy = allow_copy && !cut_needs_reencode(spec) && probe.audio.as_ref().is_some_and(|x| audio_copy_ok(fmt, x));
+        let copy = allow_copy && (!cut || fast_cut) && probe.audio.as_ref().is_some_and(|x| audio_copy_ok(fmt, x));
         if copy {
             a.extend([s("-c:a"), s("copy")]);
         } else {
@@ -561,7 +592,7 @@ pub fn build_plan(src: &Path, dst: &Path, probe: &Probe, spec: &MediaSpec, allow
     // Video containers.
     let v = probe.video.clone().unwrap_or_default();
     let filters = video_filters(spec);
-    let video_copy = has_video && allow_copy && filters.is_empty() && !(cut && !spec.fast) && video_copy_ok(fmt, &v);
+    let video_copy = has_video && allow_copy && filters.is_empty() && (!cut || fast_cut) && video_copy_ok(fmt, &v);
     a.extend([s("-map"), s("0:v:0")]);
     if has_audio {
         a.extend([s("-map"), s("0:a:0")]);
@@ -596,8 +627,17 @@ pub fn build_plan(src: &Path, dst: &Path, probe: &Probe, spec: &MediaSpec, allow
     Plan { steps: vec![Step { args: a, secs: step_secs }], temp: Vec::new(), copy: copy_used }
 }
 
-fn cut_needs_reencode(spec: &MediaSpec) -> bool {
-    (spec.cut_in.is_some() || spec.cut_out.is_some()) && !spec.fast
+/// Seconds read before the cut point in containers whose seeking is approximate.
+pub const SEEK_MARGIN: f64 = 20.0;
+
+/// Containers where `-ss` before `-i` lands exactly (they carry an index of key frames).
+pub fn seek_is_exact(format_name: &str) -> bool {
+    format_name.split(',').any(|f| matches!(f.trim(), "mov" | "mp4" | "m4a" | "matroska" | "webm" | "ogg" | "flac" | "wav" | "mp3"))
+}
+
+/// A stream-copy cut works only where the demuxer seeks to the key frame it was asked for.
+pub fn fast_cut_available(probe: &Probe) -> bool {
+    seek_is_exact(&probe.format_name)
 }
 
 fn stem_hash(p: &Path) -> u32 {
