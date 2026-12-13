@@ -691,3 +691,27 @@ fn ring_renders_every_mode_and_theme() {
     assert_eq!((pm.width(), pm.height()), (840, 930));
     pm.save_png(dir.join("ring-light-video-150.png")).unwrap();
 }
+
+#[test]
+fn an_old_static_ffmpeg_copy_of_ours_is_removed_but_the_new_one_and_foreign_ones_stay() {
+    let data = scratch("old-ffmpeg");
+    // Nothing there: nothing to do.
+    assert!(!drop_outdated_own_copy(&data));
+    let own = data.join("ffmpeg");
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("ffmpeg.exe"), b"old").unwrap();
+    assert!(drop_outdated_own_copy(&data), "a copy without the install mark is the old static build");
+    assert!(!own.exists());
+    // The current build carries its mark and is kept.
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join("ffmpeg.exe"), b"new").unwrap();
+    std::fs::write(own.join(INSTALL_MARK), install_mark()).unwrap();
+    assert!(!drop_outdated_own_copy(&data));
+    assert!(own.join("ffmpeg.exe").exists());
+    // A copy of somebody else (another folder) is never touched.
+    let foreign = data.join("elsewhere");
+    std::fs::create_dir_all(&foreign).unwrap();
+    std::fs::write(foreign.join("ffmpeg.exe"), b"x").unwrap();
+    drop_outdated_own_copy(&data);
+    assert!(foreign.join("ffmpeg.exe").exists());
+}

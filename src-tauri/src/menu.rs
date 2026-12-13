@@ -4,10 +4,13 @@
 
 use crate::formats::{self, Kind};
 use crate::ring::{Scene, Seg};
+#[cfg_attr(not(windows), allow(unused_imports))]
 use crate::state::{self, shared};
 use serde::Serialize;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+#[cfg_attr(not(windows), allow(unused_imports))]
+use std::time::Duration;
+use std::time::Instant;
 use tauri::AppHandle;
 
 pub use crate::ring::{H, W};
