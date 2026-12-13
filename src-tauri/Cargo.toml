@@ -1,0 +1,49 @@
+[package]
+name = "formora"
+version = "1.0.0"
+description = "Formora: Ctrl-drag file converter and quick photo/video editor for the NIMVORO utility suite"
+edition = "2021"
+
+[lib]
+name = "formora_lib"
+# Desktop only: cdylib is needed for mobile builds and breaks linking on the GNU toolchain.
+crate-type = ["rlib"]
+# Tests live in tests/*.rs: only there can tauri-build inject the Windows manifest.
+test = false
+doctest = false
+
+[[bin]]
+name = "Formora"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+dirs = "7.0.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tauri = { version = "2", features = ["tray-icon", "image-png", "protocol-asset"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-dialog = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif", "tiff", "webp", "ico"] }
+webp = { version = "0.3", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Threading",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+winreg = "0.56"
+tauri-winrt-notification = "0.8"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1
+panic = "abort"
