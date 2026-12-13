@@ -84,29 +84,64 @@ pub fn install(app: &AppHandle, dl: &Download, url: &str, sha256: &str) -> Resul
     let stage = dir.join("extract");
     let _ = std::fs::remove_dir_all(&stage);
     std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
-    // bsdtar reads zip on Windows, tar reads .tar.xz on Linux.
+    // bsdtar reads zip on Windows, tar reads .tar.xz on Linux. Only `bin/` (and `lib/` on Linux) and the licence are unpacked.
     let tar = if cfg!(windows) { "tar.exe" } else { "tar" };
-    let out = ffmpeg::command(Path::new(tar)).arg("-xf").arg(&archive).arg("-C").arg(&stage).output().map_err(|e| format!("tar: {e}"))?;
+    let mut cmd = ffmpeg::command(Path::new(tar));
+    cmd.arg("-xf").arg(&archive).arg("-C").arg(&stage);
+    if cfg!(windows) {
+        cmd.args(["--include", "*/bin/*", "--include", "*/LICENSE.txt"]);
+    } else {
+        cmd.args(["--wildcards", "*/bin/*", "*/lib/*", "*/LICENSE.txt"]);
+    }
+    let out = cmd.output().map_err(|e| format!("tar: {e}"))?;
     if !out.status.success() {
         let _ = std::fs::remove_dir_all(&stage);
         return Err(format!("extract failed: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
-    let (a, b) = find_binaries(&stage).ok_or("the archive has no ffmpeg and ffprobe")?;
-    for (from, name) in [(&a, "ffmpeg"), (&b, "ffprobe")] {
-        let to = dir.join(ffmpeg::exe_name(name));
-        let _ = std::fs::remove_file(&to);
-        std::fs::copy(from, &to).map_err(|e| e.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&to, std::fs::Permissions::from_mode(0o755));
+    let (a, _b) = find_binaries(&stage).ok_or("the archive has no ffmpeg and ffprobe")?;
+    let bin_src = a.parent().ok_or("bad archive layout")?.to_path_buf();
+    // Windows: everything from bin/ (exe + dll) goes next to each other. Linux: keep `bin/` and `lib/` side by side.
+    let (bin_dst, root_src) = if cfg!(windows) { (dir.clone(), None) } else { (dir.join("bin"), bin_src.parent().map(Path::to_path_buf)) };
+    std::fs::create_dir_all(&bin_dst).map_err(|e| e.to_string())?;
+    copy_dir(&bin_src, &bin_dst)?;
+    if let Some(root) = root_src {
+        let lib = root.join("lib");
+        if lib.is_dir() {
+            let dst = dir.join("lib");
+            let _ = std::fs::remove_dir_all(&dst);
+            std::fs::create_dir_all(&dst).map_err(|e| e.to_string())?;
+            copy_dir(&lib, &dst)?;
         }
     }
-    if let Some(lic) = std::fs::read_dir(&stage).ok().and_then(|_| find_license(&stage)) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for n in ["ffmpeg", "ffprobe"] {
+            let _ = std::fs::set_permissions(bin_dst.join(n), std::fs::Permissions::from_mode(0o755));
+        }
+    }
+    if let Some(lic) = find_license(&stage) {
         let _ = std::fs::copy(lic, dir.join("LICENSE.txt"));
     }
+    let _ = std::fs::write(dir.join(ffmpeg::INSTALL_MARK), ffmpeg::install_mark());
     let _ = std::fs::remove_dir_all(&stage);
     let _ = std::fs::remove_file(&archive);
+    Ok(())
+}
+
+/// Copies the files of `from` into `to`, keeping symlinks as plain copies of their targets.
+fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
+    for e in std::fs::read_dir(from).map_err(|e| e.to_string())?.flatten() {
+        let p = e.path();
+        let dst = to.join(e.file_name());
+        if p.is_dir() {
+            std::fs::create_dir_all(&dst).map_err(|e| e.to_string())?;
+            copy_dir(&p, &dst)?;
+        } else {
+            let _ = std::fs::remove_file(&dst);
+            std::fs::copy(&p, &dst).map_err(|e| e.to_string())?;
+        }
+    }
     Ok(())
 }
 

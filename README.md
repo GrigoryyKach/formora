@@ -45,7 +45,7 @@ Pictures are handled by the program itself. Video and audio use **FFmpeg** (6 or
 2. `ffmpeg` and `ffprobe` found in `PATH`, then
 3. a copy Formora downloaded into its own data folder.
 
-When FFmpeg is missing and you convert a video, Formora asks first and then downloads the pinned GPL build `autobuild-2026-12-12-12-49` from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) (about 200 MB on Windows, 65 MB on Linux), verifies its SHA-256 and unpacks it. Nothing is downloaded without asking. On Linux you can also install it with `sudo apt install ffmpeg`.
+When FFmpeg is missing and you convert a video, Formora asks first and then downloads the pinned GPL build `autobuild-2026-12-12-12-49` from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) (the shared build: about 93 MB to download and 175 MB on disk on Windows, 55 MB on Linux; an older full copy from Formora 1.0.0 is removed and offered again when needed), verifies its SHA-256 and unpacks it. Nothing is downloaded without asking. On Linux you can also install it with `sudo apt install ffmpeg`.
 
 FFmpeg is free software under the GPL v2 or later for this build ([licence information](https://ffmpeg.org/legal.html), [source](https://ffmpeg.org/)). Formora starts it as a separate program and does not link to it. Details are in `third_party/FFMPEG.md`.
 

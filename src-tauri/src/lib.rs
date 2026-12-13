@@ -39,6 +39,9 @@ pub fn run() {
         cfg.language = Some(marker.unwrap_or_else(|| "en".into()));
         let _ = config::save(&cfg);
     }
+    // The static FFmpeg of version 1.0.0 is replaced by the lighter shared build: drop our own old copy (only ours),
+    // the download is offered again when it is needed.
+    ffmpeg::drop_outdated_own_copy(&config::data_dir());
     let startup_cfg = cfg.clone();
 
     let app = tauri::Builder::default()
