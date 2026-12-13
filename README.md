@@ -7,7 +7,7 @@ Tauri 2: Rust shell, TypeScript front end (no UI framework). Windows and Linux.
 
 ## Platforms
 
-- **Windows 10/11 x64.** Needs the WebView2 runtime (preinstalled on Windows 11). The Ctrl-drag ring works over Explorer, the desktop and other programs.
+- **Windows 10/11 x64.** Needs the WebView2 runtime (preinstalled on Windows 11) for the windows; the ring itself does not use it. The Ctrl-drag ring works over Explorer, the desktop and other programs.
 - **Linux x86_64**, X11 or Wayland. Needs `libwebkit2gtk-4.1` and GTK 3. **There is no Ctrl-drag menu on Linux**: a global drag hook is not possible there. Open the panel from the tray icon, drop files on it (or choose them) and click a format or an edit.
 
 ## How it works
@@ -22,8 +22,10 @@ A small window in the corner shows long jobs with a percentage and a Cancel butt
 | Files | Convert to | Edit |
 |---|---|---|
 | Pictures (JPG, PNG, WEBP, AVIF, HEIC, BMP, TIFF, GIF, ICO) | JPG, PNG, WEBP, AVIF, BMP, TIFF, ICO, PDF | Crop and rotate, Resize, Compress (several files: Resize and Compress) |
-| Video (MP4, MKV, MOV, WEBM, AVI, and more) | MP4, WEBM, MOV, MKV, GIF, and audio only: MP3, M4A, WAV, FLAC | Trim, Crop, Compress, To GIF |
+| Video (MP4, MKV, MOV, WEBM, AVI, and more) | MP4, WEBM, MOV, MKV, GIF, Extract audio, and audio only: MP3, M4A, WAV, FLAC | Trim, Crop, Compress, To GIF |
 | Audio (MP3, M4A, WAV, FLAC, OGG, OPUS) | MP3, WAV, FLAC, OGG, OPUS, M4A | Trim |
+
+**Extract audio** copies the first audio track without re-encoding into the container of its codec: AAC and ALAC to `.m4a`, MP3 to `.mp3`, Opus to `.opus`, Vorbis to `.ogg`, FLAC to `.flac`, PCM to `.wav`; AC-3, E-AC-3, DTS and anything else to `.mka`. A video without sound gets a notification and no file.
 
 The formats offered are the ones that make sense for the dropped files (no point converting to what a file already is).
 
@@ -70,11 +72,11 @@ The interface is available in English (default), Russian and Ukrainian. The star
 
 ## Resource use
 
-Formora is meant to sit in the tray all day. The main process holds the mouse and keyboard hooks, the tray icon and the job queue, and nothing else. While no drag is in progress the hook callbacks only update a few integers and exit. Measured on Windows 11 (release build, 60 s after start): main process 15 to 20 MB working set (about 2 MB right after a window was closed and the memory was handed back), 0 ms CPU over 20 s.
+Formora is meant to sit in the tray all day. The main process holds the mouse and keyboard hooks, the tray icon, the job queue and the ring window, and nothing else. While no drag is in progress the hook callbacks only update a few integers and exit. Measured on Windows 11 (release build): main process about 1.4 MB working set at rest (7 MB while the ring is shown), 0 ms CPU over 10 s, no `msedgewebview2` process.
+
+The ring is a native window drawn by the program itself (a layered window with per-pixel alpha, painted with tiny-skia, Lucide icons rasterised with resvg), not a web page. It is created once at start and hidden; its bitmaps exist only while it is shown. The ring is painted about 25 ms after the trigger.
 
 Windows (editor, panel, settings, progress) are created when needed and destroyed when closed; 10 s after the last one closed no `msedgewebview2` process is left.
-
-The ring menu is the one exception, by choice (Settings, "Keep the menu ready", on by default). A menu window built on demand needs about 0.5 s to appear (0.31 s to create plus 0.15 s to load and draw), which is too slow for a drag. With one hidden, ready window the ring is painted about 40 ms after the trigger. The price is one hidden WebView2 process group (7 processes, about 160 MB private memory, about 0% CPU) while Formora runs. Turn the setting off to keep no browser process in the background and accept the delay.
 
 ## Safety
 

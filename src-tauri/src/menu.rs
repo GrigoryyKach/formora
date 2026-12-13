@@ -1,23 +1,18 @@
-//! The drag menu: showing the window under the pointer, feeding it the files that are dragged over it, and
-//! reacting to what the Windows hooks report.
+//! The drag menu: where the ring appears, what it offers for the dragged files, and what the Windows hooks report.
 //!
-//! The window is the drop target (Tauri registers an `IDropTarget` that offers `DROPEFFECT_COPY` only, so a
-//! drop can never turn into a move that deletes the source). Rust keeps the truth about the dragged files; the page
-//! only draws the ring and tells which segment the pointer is on.
+//! The ring itself is a native window (`ring_win`) drawn by `ring`; it is the drop target. Nothing here needs a WebView.
 
-use crate::config;
 use crate::formats::{self, Kind};
+use crate::ring::{Scene, Seg};
 use crate::state::{self, shared};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Theme, WebviewUrl, WebviewWindowBuilder};
+use tauri::AppHandle;
 
-/// Window size in logical pixels: room for two rings, the caption above them and a shadow.
-pub const W: f64 = 560.0;
-pub const H: f64 = 620.0;
+pub use crate::ring::{H, W};
 /// Distance from the ring centre after which the menu hides (logical pixels).
-pub const HIDE_RADIUS: f64 = 300.0;
+pub const HIDE_RADIUS: f32 = 300.0;
 
 #[derive(Serialize, Clone)]
 pub struct FileInfo {
@@ -51,66 +46,8 @@ pub fn only_files(paths: &[PathBuf]) -> Vec<PathBuf> {
     paths.iter().filter(|p| p.is_file()).cloned().collect()
 }
 
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct MenuInit {
-    pub lang: String,
-    pub theme: String,
-    pub cx: f64,
-    pub cy: f64,
-    pub scale: f64,
-    pub lists: Lists,
-    pub shown_ms: Option<u128>,
-}
-
-pub fn init_payload(app: &AppHandle) -> MenuInit {
-    let c = state::cfg(app);
-    let s = shared(app);
-    let m = s.menu.lock().unwrap_or_else(|e| e.into_inner());
-    MenuInit { lang: c.language.unwrap_or_else(|| "en".into()), theme: c.theme, cx: m.center.0, cy: m.center.1, scale: m.scale, lists: lists_for(&m.files), shown_ms: m.shown_ms }
-}
-
-fn webview_dir() -> PathBuf {
-    config::data_dir().join("webview")
-}
-
-fn build_window(app: &AppHandle, visible: bool) -> Result<tauri::WebviewWindow, tauri::Error> {
-    let mut b = WebviewWindowBuilder::new(app, "menu", WebviewUrl::App("index.html?w=menu".into()))
-        .title("Formora menu")
-        .inner_size(W, H)
-        .resizable(false)
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .focusable(false)
-        .focused(false)
-        .visible(visible)
-        .data_directory(webview_dir());
-    match state::cfg(app).theme.as_str() {
-        "dark" => b = b.theme(Some(Theme::Dark)),
-        "light" => b = b.theme(Some(Theme::Light)),
-        _ => {}
-    }
-    b.build()
-}
-
-/// Keeps one hidden menu window ready when the setting asks for it (faster to show, one WebView2 process stays).
-pub fn prewarm(app: &AppHandle) {
-    if !state::cfg(app).menu_prewarm || app.get_webview_window("menu").is_some() {
-        return;
-    }
-    let app = app.clone();
-    std::thread::spawn(move || {
-        if let Ok(w) = build_window(&app, false) {
-            let _ = w.set_position(PhysicalPosition::new(-32000, -32000));
-        }
-    });
-}
-
-/// Shows the menu with the ring centred on the physical point (x, y). `files` is only for the debug command:
-/// a real drag delivers its files when the pointer enters the window.
+/// Shows the ring centred on the physical point (x, y). `files` is only for the debug command:
+/// a real drag delivers its files when the pointer enters the ring window.
 pub fn show(app: &AppHandle, x: i32, y: i32, at: Instant, files: Vec<PathBuf>) {
     let s = shared(app);
     if s.menu.lock().map(|m| m.visible).unwrap_or(false) {
@@ -121,124 +58,47 @@ pub fn show(app: &AppHandle, x: i32, y: i32, at: Instant, files: Vec<PathBuf>) {
         Some(m) => (m.scale_factor(), m.position().x, m.position().y, m.size().width as i32, m.size().height as i32),
         None => (1.0, 0, 0, 1920, 1080),
     };
-    let (pw, ph) = ((W * scale).round() as i32, (H * scale).round() as i32);
+    let (pw, ph) = ((W as f64 * scale).ceil() as i32, (H as f64 * scale).ceil() as i32);
     // Keep the whole window on the monitor; the ring is then drawn where the pointer is inside the window.
     let left = (x - pw / 2).clamp(mx, (mx + mw - pw).max(mx));
     let top = (y - ph / 2).clamp(my, (my + mh - ph).max(my));
-    // Near a screen edge the window cannot be centred on the pointer; then the ring moves inside the window so
-    // that none of it is cut off (the pointer is no longer exactly in the middle, which does not matter).
-    let l = lists_for(&files);
-    let outer = if l.targets.len() > 8 { 236.0 } else { 160.0 };
-    let (lo_x, hi_x) = (outer + 10.0, W - outer - 10.0);
-    let (lo_y, hi_y) = (outer + 44.0, H - outer - 10.0);
-    let raw = ((x - left) as f64 / scale, (y - top) as f64 / scale);
-    let center = (raw.0.clamp(lo_x, hi_x.max(lo_x)), raw.1.clamp(lo_y, hi_y.max(lo_y)));
+    let raw = ((x - left) as f32 / scale as f32, (y - top) as f32 / scale as f32);
     {
         let mut m = s.menu.lock().unwrap_or_else(|e| e.into_inner());
         m.visible = true;
         m.generation += 1;
-        m.files = files;
         m.rect = (left, top, left + pw, top + ph);
-        m.center = center;
         m.scale = scale;
         m.triggered_at = Some(at);
         m.shown_ms = None;
     }
     #[cfg(windows)]
-    crate::hook_win::set_radius((HIDE_RADIUS * scale) as i32);
-
-    let existing = app.get_webview_window("menu");
-    let prewarmed = existing.is_some() && state::cfg(app).menu_prewarm;
-    let win = match existing {
-        Some(w) if prewarmed => Ok(w),
-        Some(w) => {
-            // A window of an earlier drag that is still going away.
-            let _ = w.destroy();
-            for _ in 0..40 {
-                if app.get_webview_window("menu").is_none() {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            build_window(app, false)
-        }
-        None => build_window(app, false),
-    };
-    let Ok(win) = win else {
-        close(app);
-        return;
-    };
-    let _ = win.set_size(PhysicalSize::new(pw as u32, ph as u32));
-    let _ = win.set_position(PhysicalPosition::new(left, top));
-    let _ = win.show();
-    let ms = at.elapsed().as_millis();
-    if let Ok(mut m) = s.menu.lock() {
-        m.shown_ms = Some(ms);
+    {
+        crate::hook_win::set_radius((HIDE_RADIUS as f64 * scale) as i32);
+        crate::ring_win::show(crate::ring_win::ShowArgs { left, top, scale: scale as f32, raw, files, at, dark: crate::windows::is_dark(app), lang: state::lang(app) });
     }
-    if prewarmed {
-        let _ = app.emit_to("menu", "menu:reset", init_payload(app));
-    }
+    #[cfg(not(windows))]
+    let _ = (raw, files);
 }
 
-/// Hides the menu: the window is destroyed (or hidden again when one is kept ready).
+/// Hides the ring.
 pub fn close(app: &AppHandle) {
     let s = shared(app);
-    if let Ok(mut m) = s.menu.lock() {
+    let was = {
+        let mut m = s.menu.lock().unwrap_or_else(|e| e.into_inner());
+        let was = m.visible;
         m.visible = false;
-        m.files.clear();
-    }
-    if let Some(w) = app.get_webview_window("menu") {
-        if state::cfg(app).menu_prewarm {
-            let _ = w.hide();
-            let _ = app.emit_to("menu", "menu:hidden", ());
-        } else {
-            let _ = w.destroy();
-        }
+        was
+    };
+    if was {
+        #[cfg(windows)]
+        crate::ring_win::hide();
+        crate::windows::trim_memory_later(app);
     }
 }
 
 pub fn is_visible(app: &AppHandle) -> bool {
     shared(app).menu.lock().map(|m| m.visible).unwrap_or(false)
-}
-
-// ───────────────────────────── drag events from the window ─────────────────────────────
-
-#[derive(Serialize, Clone, Copy)]
-pub struct Pos {
-    pub x: f64,
-    pub y: f64,
-}
-
-pub fn drag_enter(app: &AppHandle, paths: &[PathBuf], pos: (f64, f64)) {
-    let files = only_files(paths);
-    if let Ok(mut m) = shared(app).menu.lock() {
-        m.files = files.clone();
-    }
-    let _ = app.emit_to("menu", "menu:files", lists_for(&files));
-    let _ = app.emit_to("menu", "menu:over", Pos { x: pos.0, y: pos.1 });
-}
-
-pub fn drag_over(app: &AppHandle, pos: (f64, f64)) {
-    let _ = app.emit_to("menu", "menu:over", Pos { x: pos.0, y: pos.1 });
-}
-
-pub fn drag_leave(app: &AppHandle) {
-    let _ = app.emit_to("menu", "menu:leave", ());
-}
-
-/// The button was released over the window. The page decides which segment it was; if it never answers the
-/// menu closes by itself.
-pub fn drag_drop(app: &AppHandle, pos: (f64, f64)) {
-    let gen = shared(app).menu.lock().map(|m| m.generation).unwrap_or(0);
-    let _ = app.emit_to("menu", "menu:drop", Pos { x: pos.0, y: pos.1 });
-    let app2 = app.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(1500));
-        let same = shared(&app2).menu.lock().map(|m| m.visible && m.generation == gen).unwrap_or(false);
-        if same {
-            close(&app2);
-        }
-    });
 }
 
 // ───────────────────────────── hook messages ─────────────────────────────
@@ -297,9 +157,7 @@ fn handle(app: &AppHandle, msg: crate::hook_win::HookMsg) {
                 close(app);
             }
         }
-        HookMsg::Mode => {
-            let _ = app.emit_to("menu", "menu:mode", ());
-        }
+        HookMsg::Mode => crate::ring_win::toggle_mode(),
     }
 }
 
@@ -313,3 +171,105 @@ pub fn start_hooks(_app: &AppHandle) {}
 
 #[cfg(not(windows))]
 pub fn set_trigger(_setting: &str) {}
+
+// ───────────────────────────── what the ring shows ─────────────────────────────
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mode {
+    Convert,
+    Edit,
+}
+
+/// Convert, unless the files can only be edited.
+pub fn start_mode(l: &Lists) -> Mode {
+    if l.targets.is_empty() && !l.edits.is_empty() { Mode::Edit } else { Mode::Convert }
+}
+
+pub fn has_items(l: &Lists, mode: Mode) -> bool {
+    match mode {
+        Mode::Convert => !l.targets.is_empty(),
+        Mode::Edit => !l.edits.is_empty(),
+    }
+}
+
+fn edit_label(lang: &str, id: &str, kind: Option<Kind>) -> String {
+    let key = match (id, kind) {
+        ("crop", Some(Kind::Video)) => "edit.cropVideo",
+        ("crop", _) => "edit.crop",
+        ("resize", _) => "edit.resize",
+        ("compress", _) => "edit.compress",
+        ("trim", _) => "edit.trim",
+        ("gif", _) => "edit.gif",
+        _ => return id.to_string(),
+    };
+    crate::strings::tr(lang, key).to_string()
+}
+
+pub fn segments(l: &Lists, mode: Mode, lang: &str) -> Vec<Seg> {
+    match mode {
+        Mode::Convert => l
+            .targets
+            .iter()
+            .map(|id| {
+                if *id == "audio" {
+                    Seg { id: id.to_string(), label: crate::strings::tr(lang, "target.audio").to_string(), icon: Some("audio") }
+                } else {
+                    Seg { id: id.to_string(), label: id.to_uppercase(), icon: None }
+                }
+            })
+            .collect(),
+        Mode::Edit => l
+            .edits
+            .iter()
+            .map(|id| Seg {
+                id: id.to_string(),
+                label: edit_label(lang, id, l.kind),
+                icon: Some(match *id {
+                    "crop" => "crop",
+                    "resize" => "resize",
+                    "compress" => "compress",
+                    "trim" => "trim",
+                    "gif" => "gif",
+                    _ => "pencil",
+                }),
+            })
+            .collect(),
+    }
+}
+
+/// The line above the ring: what dropping here would do.
+pub fn caption(l: &Lists, mode: Mode, active: Option<&str>, lang: &str) -> String {
+    use crate::strings::tr;
+    if l.files.is_empty() {
+        return tr(lang, "menu.waiting").into();
+    }
+    match (active, mode) {
+        (Some("center"), Mode::Convert) => tr(lang, "menu.toEdit").into(),
+        (Some("center"), Mode::Edit) => tr(lang, "menu.toConvert").into(),
+        (Some("audio"), Mode::Convert) => tr(lang, "menu.dropAudio").into(),
+        (Some(id), Mode::Convert) => tr(lang, "menu.dropConvert").replace("{fmt}", &id.to_uppercase()),
+        (Some(id), Mode::Edit) => tr(lang, "menu.dropEdit").replace("{action}", &edit_label(lang, id, l.kind)),
+        (None, Mode::Convert) if l.targets.is_empty() => tr(lang, "menu.noTargets").into(),
+        (None, Mode::Edit) if l.edits.is_empty() => tr(lang, "menu.noEdits").into(),
+        (None, Mode::Convert) => tr(lang, "menu.hintConvert").into(),
+        (None, Mode::Edit) => tr(lang, "menu.hintEdit").into(),
+    }
+}
+
+/// Everything the picture needs, for the ring centred at (cx, cy).
+pub fn scene(l: &Lists, mode: Mode, active: Option<&str>, lang: &str, dark: bool, cx: f32, cy: f32) -> Scene {
+    let (icon, label) = match mode {
+        Mode::Convert => ("convert", crate::strings::tr(lang, "mode.convert")),
+        Mode::Edit => ("pencil", crate::strings::tr(lang, "mode.edit")),
+    };
+    Scene { segs: segments(l, mode, lang), center_icon: icon, center_label: label.to_string(), caption: caption(l, mode, active, lang), active: active.map(str::to_string), cx, cy, dark }
+}
+
+/// Where the ring centre goes inside the picture for a pointer at `raw` (logical pixels in the picture):
+/// near a screen edge the picture cannot be centred on the pointer, so the ring moves inside it and is never cut off.
+pub fn clamp_center(raw: (f32, f32), segments: usize) -> (f32, f32) {
+    let outer = crate::ring::outer_radius(segments);
+    let (lo_x, hi_x) = (outer + 10.0, W - outer - 10.0);
+    let (lo_y, hi_y) = (outer + 44.0, H - outer - 10.0);
+    (raw.0.clamp(lo_x, hi_x.max(lo_x)), raw.1.clamp(lo_y, hi_y.max(lo_y)))
+}

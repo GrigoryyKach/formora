@@ -16,6 +16,10 @@ pub mod imaging;
 pub mod menu;
 pub mod notify;
 pub mod queue;
+pub mod ring;
+pub mod ring_icons;
+#[cfg(windows)]
+pub mod ring_win;
 pub mod selfupdate;
 pub mod state;
 pub mod strings;
@@ -57,7 +61,8 @@ pub fn run() {
                 let _ = tray::create(&h);
                 menu::set_trigger(&startup_cfg.trigger);
                 menu::start_hooks(&h);
-                menu::prewarm(&h);
+                #[cfg(windows)]
+                ring_win::start(&h);
                 windows::trim_memory_later(&h);
                 // Keep the autostart entry pointing at the exe that is running (it moves with updates and reinstalls).
                 autostart::set(startup_cfg.autostart);
@@ -80,15 +85,6 @@ pub fn run() {
             let app = window.app_handle();
             match event {
                 WindowEvent::DragDrop(d) => match (window.label(), d) {
-                    ("menu", DragDropEvent::Enter { paths, position }) => menu::drag_enter(app, paths, (position.x, position.y)),
-                    ("menu", DragDropEvent::Over { position }) => menu::drag_over(app, (position.x, position.y)),
-                    ("menu", DragDropEvent::Drop { paths, position }) => {
-                        if let Ok(mut m) = state::shared(app).menu.lock() {
-                            m.files = menu::only_files(paths);
-                        }
-                        menu::drag_drop(app, (position.x, position.y));
-                    }
-                    ("menu", DragDropEvent::Leave) => menu::drag_leave(app),
                     ("panel", DragDropEvent::Enter { .. }) => {
                         let _ = app.emit_to("panel", "panel:hover", true);
                     }
@@ -111,9 +107,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::init_state,
             commands::save_config,
-            commands::menu_ready,
-            commands::menu_close,
-            commands::menu_painted,
             commands::lists,
             commands::run_action,
             commands::pick_files,

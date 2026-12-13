@@ -236,8 +236,8 @@ pub fn trim_memory_later(app: &AppHandle) {
         let app = app.clone();
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(3));
-            // A hidden menu window kept ready does not count: only visible work keeps the pages in use.
-            if app.webview_windows().keys().all(|l| l == "menu") {
+            // Only open windows keep the pages in use.
+            if app.webview_windows().is_empty() {
                 // SAFETY: documented call; -1 means "trim to the minimum".
                 unsafe {
                     windows_sys::Win32::System::Threading::SetProcessWorkingSetSize(windows_sys::Win32::System::Threading::GetCurrentProcess(), usize::MAX, usize::MAX);

@@ -78,14 +78,6 @@ input, pre { user-select: text; -webkit-user-select: text; }
 .ring .center .seg-path { fill: var(--raised); }
 .ring .center.on .seg-path { fill: var(--accent); }
 
-/* ───── drag menu (transparent window) ───── */
-html.menu-html, html.menu-html body { background: transparent; }
-.menu-page #app { display: block; position: relative; }
-.menu-stage { position: absolute; inset: 0; opacity: 0; }
-.menu-stage.in { animation: menuIn 120ms var(--ease) both; }
-@keyframes menuIn { from { opacity: 0; transform: scale(0.94); transform-origin: var(--cx) var(--cy); } to { opacity: 1; transform: none; transform-origin: var(--cx) var(--cy); } }
-.menu-stage .ring { position: absolute; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.28)); }
-.menu-caption { position: absolute; transform: translateX(-50%); background: var(--card); border: 1px solid var(--line-strong); border-radius: 14px; padding: 5px 14px; font-size: var(--fs-small); font-weight: 500; white-space: nowrap; box-shadow: var(--shadow-float); z-index: 2; }
 
 /* ───── panel ───── */
 .panel-body { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 16px 20px 20px; gap: 12px; overflow: auto; }

@@ -20,13 +20,11 @@ pub const SUPPORT_URL: &str = "https://donatello.to/MicsGame";
 #[derive(Default)]
 pub struct MenuState {
     pub visible: bool,
-    pub files: Vec<PathBuf>,
     /// Physical pixels: window rectangle (left, top, right, bottom) for the "released over the menu" check.
     pub rect: (i32, i32, i32, i32),
     pub generation: u64,
     pub triggered_at: Option<Instant>,
-    /// Ring centre inside the window, logical pixels, and the scale factor of the monitor it is on.
-    pub center: (f64, f64),
+    /// Scale factor of the monitor the ring is on.
     pub scale: f64,
     /// Time from the trigger to the window being shown and to the first picture (milliseconds), for measuring.
     pub shown_ms: Option<u128>,

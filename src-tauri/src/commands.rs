@@ -5,7 +5,7 @@ use crate::editor;
 use crate::ffmpeg::{self, MediaSpec};
 use crate::formats::{self, Kind};
 use crate::imaging::PhotoSpec;
-use crate::menu::{self, Lists, MenuInit};
+use crate::menu::{self, Lists};
 use crate::queue::{self, JobKind, JobView, NewJob};
 use crate::selfupdate::{self, Phase, Release, Route, UpdateError};
 use crate::state::{self, shared, Pending, REPO, SUPPORT_URL, TOOL_ID};
@@ -83,6 +83,8 @@ pub fn handle_args(app: &AppHandle, args: &[String], cwd: Option<&str>) {
     // `--tool <id>` picks the tool `--edit` opens with (default: the first one for the file kind).
     let tool_arg = args.iter().position(|a| a == "--tool").and_then(|p| args.get(p + 1)).cloned();
     #[cfg(any(debug_assertions, feature = "debug-menu"))]
+    let menu_secs = args.iter().position(|a| a == "--debug-menu-secs").and_then(|p| args.get(p + 1)).and_then(|s| s.parse::<u64>().ok()).unwrap_or(45);
+    #[cfg(any(debug_assertions, feature = "debug-menu"))]
     let to_edit_mode = args.iter().any(|a| a == "--debug-menu-edit");
     let mut i = 0;
     while i < args.len() {
@@ -107,7 +109,7 @@ pub fn handle_args(app: &AppHandle, args: &[String], cwd: Option<&str>) {
             "--debug-show-menu" => {
                 let files: Vec<PathBuf> = args[i + 1..].iter().take_while(|a| !a.starts_with("--")).map(abs).collect();
                 i += files.len();
-                debug_show_menu(app, menu::only_files(&files), to_edit_mode);
+                debug_show_menu(app, menu::only_files(&files), to_edit_mode, menu_secs);
             }
             _ => {}
         }
@@ -117,7 +119,7 @@ pub fn handle_args(app: &AppHandle, args: &[String], cwd: Option<&str>) {
 
 /// Test aid: shows the menu at the pointer (or the middle of the screen) for the given files, as if they were being dragged.
 #[cfg(any(debug_assertions, feature = "debug-menu"))]
-fn debug_show_menu(app: &AppHandle, files: Vec<PathBuf>, edit_mode: bool) {
+fn debug_show_menu(app: &AppHandle, files: Vec<PathBuf>, edit_mode: bool, secs: u64) {
     let (x, y) = app
         .cursor_position()
         .map(|p| (p.x as i32, p.y as i32))
@@ -127,9 +129,10 @@ fn debug_show_menu(app: &AppHandle, files: Vec<PathBuf>, edit_mode: bool) {
         menu::show(&app2, x, y, std::time::Instant::now(), files);
         if edit_mode {
             std::thread::sleep(std::time::Duration::from_millis(700));
-            let _ = tauri::Emitter::emit_to(&app2, "menu", "menu:mode", ());
+            #[cfg(windows)]
+            crate::ring_win::toggle_mode();
         }
-        std::thread::sleep(std::time::Duration::from_secs(45));
+        std::thread::sleep(std::time::Duration::from_secs(secs));
         menu::close(&app2);
     });
 }
@@ -215,50 +218,11 @@ pub fn save_config(app: AppHandle, config: Config) -> Config {
     if c.ffmpeg_path != old.ffmpeg_path {
         state::refresh_tools(&app);
     }
-    if c.menu_prewarm != old.menu_prewarm {
-        if c.menu_prewarm {
-            menu::prewarm(&app);
-        } else if !menu::is_visible(&app) {
-            if let Some(w) = app.get_webview_window("menu") {
-                let _ = w.destroy();
-            }
-        }
-    }
     let _ = app.emit("config:changed", c.clone());
     c
 }
 
 // ───────────────────────────── menu and panel ─────────────────────────────
-
-#[tauri::command]
-pub fn menu_ready(app: AppHandle) -> MenuInit {
-    menu::init_payload(&app)
-}
-
-/// The ring has been drawn and painted. With the test feature this logs how long the menu took from the trigger
-/// to the first painted frame (`<data>/menu-timing.log`); otherwise it does nothing.
-#[tauri::command]
-pub fn menu_painted(app: AppHandle) {
-    #[cfg(any(debug_assertions, feature = "debug-menu"))]
-    {
-        let s = shared(&app);
-        let m = s.menu.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(t0) = m.triggered_at {
-            let line = format!("show_ms={} painted_ms={} prewarm={}\n", m.shown_ms.unwrap_or(0), t0.elapsed().as_millis(), state::cfg(&app).menu_prewarm);
-            use std::io::Write;
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(config::data_dir().join("menu-timing.log")) {
-                let _ = f.write_all(line.as_bytes());
-            }
-        }
-    }
-    #[cfg(not(any(debug_assertions, feature = "debug-menu")))]
-    let _ = app;
-}
-
-#[tauri::command]
-pub fn menu_close(app: AppHandle) {
-    menu::close(&app);
-}
 
 #[tauri::command]
 pub fn lists(files: Vec<String>) -> Lists {

@@ -59,7 +59,6 @@ export async function mountSettings(): Promise<void> {
         : null,
       init.platform === 'windows' ? exclRow : null,
       init.platform === 'windows' ? row(t('set.fullscreen'), t('set.fullscreen.hint'), switchEl(cfg.overFullscreen, (v) => change(() => (cfg.overFullscreen = v)), t('set.fullscreen'))) : null,
-      init.platform === 'windows' ? row(t('set.prewarm'), t('set.prewarm.hint'), switchEl(cfg.menuPrewarm, (v) => change(() => (cfg.menuPrewarm = v)), t('set.prewarm'))) : null,
     ),
   );
 

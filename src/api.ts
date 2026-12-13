@@ -19,7 +19,6 @@ export interface Config {
   concurrency: number;
   ffmpegPath: string;
   checkUpdates: boolean;
-  menuPrewarm: boolean;
 }
 
 export interface FfmpegStatus {
@@ -55,16 +54,6 @@ export interface Lists {
   kind: Kind | null;
   targets: string[];
   edits: string[];
-}
-
-export interface MenuInit {
-  lang: Lang;
-  theme: string;
-  cx: number;
-  cy: number;
-  scale: number;
-  lists: Lists;
-  shownMs: number | null;
 }
 
 export interface JobView {
@@ -161,9 +150,6 @@ export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in
 export const api = {
   init: () => invoke<InitData>('init_state'),
   saveConfig: (config: Config) => invoke<Config>('save_config', { config }),
-  menuReady: () => invoke<MenuInit>('menu_ready'),
-  menuClose: () => invoke<void>('menu_close'),
-  menuPainted: () => invoke<void>('menu_painted'),
   lists: (files: string[]) => invoke<Lists>('lists', { files }),
   runAction: (kind: 'convert' | 'edit', id: string, files: string[]) => invoke<void>('run_action', { kind, id, files }),
   pickFiles: () => invoke<string[]>('pick_files'),

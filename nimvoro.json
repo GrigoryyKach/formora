@@ -19,7 +19,7 @@
     },
     {
       "title": "Many formats",
-      "text": "JPG, PNG, WEBP, AVIF, BMP, TIFF, ICO and PDF for pictures; MP4, WEBM, MOV, MKV and GIF for video; MP3, M4A, WAV, FLAC and OGG for audio."
+      "text": "JPG, PNG, WEBP, AVIF, BMP, TIFF, ICO and PDF for pictures; MP4, WEBM, MOV, MKV and GIF for video; MP3, M4A, WAV, FLAC and OGG for audio. Extract the sound track of a video without re-encoding."
     },
     {
       "title": "Originals stay untouched",
@@ -27,7 +27,7 @@
     },
     {
       "title": "Light in the background",
-      "text": "No windows are kept open: the editor and menu exist only while you use them. Idle, Formora costs about nothing."
+      "text": "The ring is a tiny native window and the editor opens only when you use it. Idle, Formora costs about nothing."
     }
   ],
   "category": "Media",

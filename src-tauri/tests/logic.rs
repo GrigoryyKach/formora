@@ -607,3 +607,87 @@ fn extracted_audio_goes_into_the_native_container_of_its_codec() {
         assert!(a.contains(&"-vn".to_string()), "{codec}");
     }
 }
+
+// ───────────────────────────── the native ring ─────────────────────────────
+
+use formora_lib::menu::{self, Mode};
+use formora_lib::ring;
+
+fn lists_of(files: &[&str]) -> menu::Lists {
+    menu::lists_for(&files.iter().map(|f| PathBuf::from(f)).collect::<Vec<_>>())
+}
+
+#[test]
+fn ring_hit_testing_follows_the_segments() {
+    let l = lists_of(&["a.png"]);
+    let segs = menu::segments(&l, Mode::Convert, "en");
+    assert_eq!(segs.len(), 7);
+    // Centre, then the first segment is just right of 12 o'clock, the gap between ring and centre hits nothing.
+    assert_eq!(ring::hit(&segs, 0.0, 0.0).as_deref(), Some("center"));
+    assert_eq!(ring::hit(&segs, 5.0, -120.0).as_deref(), Some("jpg"));
+    assert_eq!(ring::hit(&segs, -5.0, -120.0).as_deref(), Some("pdf"));
+    assert_eq!(ring::hit(&segs, 120.0, 5.0).as_deref(), Some("webp"));
+    assert_eq!(ring::hit(&segs, 0.0, -300.0), None);
+    assert_eq!(ring::hit(&segs, 0.0, -68.0), None);
+    // A video has more than eight targets: the rest sit on a second ring.
+    let v = menu::segments(&lists_of(&["a.mkv"]), Mode::Convert, "en");
+    assert!(v.len() > 8);
+    assert!(ring::hit(&v, 40.0, -200.0).is_some(), "second ring is hit");
+}
+
+#[test]
+fn ring_texts_per_language_and_mode() {
+    let v = lists_of(&["a.mp4"]);
+    let segs = menu::segments(&v, Mode::Convert, "ru");
+    let audio = segs.iter().find(|s| s.id == "audio").unwrap();
+    assert_eq!(audio.label, "Извлечь звук");
+    assert_eq!(audio.icon, Some("audio"));
+    assert_eq!(menu::caption(&v, Mode::Convert, Some("audio"), "en"), "Drop to extract the sound");
+    // Nothing known about the files yet: the ring waits for them.
+    assert_eq!(menu::caption(&menu::Lists::default(), Mode::Convert, None, "en"), "Drag files here");
+    assert_eq!(menu::caption(&lists_of(&["a.png"]), Mode::Convert, Some("webp"), "en"), "Drop to convert to WEBP");
+    // A single audio file can be converted or trimmed; the ring starts with Convert.
+    assert_eq!(menu::start_mode(&lists_of(&["a.mp3"])), Mode::Convert);
+    // The centre stays inside the picture near an edge.
+    let (cx, cy) = menu::clamp_center((10.0, 10.0), 9);
+    assert!(cx >= 236.0 && cy >= 236.0);
+}
+
+fn shots_dir() -> PathBuf {
+    std::env::var("FORMORA_SHOTS").map(PathBuf::from).unwrap_or_else(|_| std::env::temp_dir().join("formora-ring-shots"))
+}
+
+#[test]
+fn ring_renders_every_mode_and_theme() {
+    let dir = shots_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut r = ring::Renderer::new();
+    let cases: &[(&str, &[&str], Mode, Option<&str>, &str)] = &[
+        ("photo-convert", &["a.png"], Mode::Convert, Some("webp"), "en"),
+        ("photo-edit", &["a.png"], Mode::Edit, Some("resize"), "en"),
+        ("video-convert", &["a.mp4"], Mode::Convert, Some("audio"), "en"),
+        ("video-edit", &["a.mp4"], Mode::Edit, None, "ru"),
+        ("video-convert-uk", &["a.mp4"], Mode::Convert, None, "uk"),
+        ("waiting", &[], Mode::Convert, None, "en"),
+    ];
+    for dark in [false, true] {
+        for (name, files, mode, active, lang) in cases {
+            let l = lists_of(files);
+            let (cx, cy) = menu::clamp_center((280.0, 330.0), menu::segments(&l, *mode, lang).len());
+            let scene = menu::scene(&l, *mode, *active, lang, dark, cx, cy);
+            let pm = r.render(&scene, 1.0, 1.0);
+            assert!(pm.data().chunks_exact(4).all(|p| p[3] >= 1), "no fully transparent pixel, so that every pixel catches a drop");
+            // The centre is painted, the corner holds only the near-invisible floor.
+            let mid = pm.pixel(cx as u32, (cy + 40.0) as u32).unwrap();
+            assert!(mid.alpha() == 255, "{name}: centre is opaque");
+            assert!(pm.pixel(2, 2).unwrap().alpha() <= 2, "{name}: corner is empty");
+            pm.save_png(dir.join(format!("ring-{}-{name}.png", if dark { "dark" } else { "light" }))).unwrap();
+        }
+    }
+    // 150 %: a larger bitmap with the same layout.
+    let l = lists_of(&["a.mp4"]);
+    let (cx, cy) = menu::clamp_center((280.0, 330.0), 10);
+    let pm = r.render(&menu::scene(&l, Mode::Convert, Some("mp4"), "en", false, cx, cy), 1.5, 1.0);
+    assert_eq!((pm.width(), pm.height()), (840, 930));
+    pm.save_png(dir.join("ring-light-video-150.png")).unwrap();
+}
