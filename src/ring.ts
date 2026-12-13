@@ -19,23 +19,26 @@ interface Placed extends Seg {
 export const R = { center: 56, r1in: 80, r1out: 160, r2in: 166, r2out: 234, gap: 2 };
 const TAU = Math.PI * 2;
 
+export const INNER_MAX = 10;
+
+/** Up to ten segments on the inner ring; from the eleventh on, outer segments of the same width, centred at the bottom. */
 export function place(segs: Seg[]): Placed[] {
-  const first = segs.slice(0, 8);
-  const second = segs.slice(8);
+  const first = segs.slice(0, INNER_MAX);
+  const second = segs.slice(INNER_MAX);
   const out: Placed[] = [];
-  for (const [list, ring] of [[first, 1], [second, 2]] as [Seg[], 1 | 2][]) {
-    const n = list.length;
-    if (!n) continue;
-    // One segment would be a full circle, which an arc cannot draw: leave a small opening at the top.
-    const span = n === 1 ? TAU - 0.2 : TAU / n;
-    const start = n === 1 ? 0.1 : 0;
-    list.forEach((s, i) => out.push({ ...s, ring, a0: start + i * span, a1: start + (i + 1) * span }));
-  }
+  const n = first.length;
+  if (!n) return out;
+  // One segment would be a full circle, which an arc cannot draw: leave a small opening at the top.
+  const span = n === 1 ? TAU - 0.2 : TAU / n;
+  const start = n === 1 ? 0.1 : 0;
+  first.forEach((s, i) => out.push({ ...s, ring: 1, a0: start + i * span, a1: start + (i + 1) * span }));
+  const begin = Math.PI - (second.length * span) / 2;
+  second.forEach((s, i) => out.push({ ...s, ring: 2, a0: begin + i * span, a1: begin + (i + 1) * span }));
   return out;
 }
 
 export function outerRadius(segs: Seg[]): number {
-  return segs.length > 8 ? R.r2out : R.r1out;
+  return segs.length > INNER_MAX ? R.r2out : R.r1out;
 }
 
 const pt = (cx: number, cy: number, r: number, a: number): [number, number] => [cx + r * Math.sin(a), cy - r * Math.cos(a)];

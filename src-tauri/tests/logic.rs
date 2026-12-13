@@ -630,9 +630,19 @@ fn ring_hit_testing_follows_the_segments() {
     assert_eq!(ring::hit(&segs, 0.0, -300.0), None);
     assert_eq!(ring::hit(&segs, 0.0, -68.0), None);
     // A video has more than eight targets: the rest sit on a second ring.
+    // Up to ten segments fit on the inner ring; a video has nine.
     let v = menu::segments(&lists_of(&["a.mkv"]), Mode::Convert, "en");
-    assert!(v.len() > 8);
-    assert!(ring::hit(&v, 40.0, -200.0).is_some(), "second ring is hit");
+    assert_eq!(v.len(), 9);
+    assert!(ring::place(&v).iter().all(|p| !p.second_ring));
+    // The eleventh starts the outer ring: as wide as the inner ones, centred at the bottom.
+    let many: Vec<ring::Seg> = (0..12).map(|i| ring::Seg { id: format!("s{i}"), label: format!("S{i}"), icon: None }).collect();
+    let placed = ring::place(&many);
+    let outer: Vec<_> = placed.iter().filter(|p| p.second_ring).collect();
+    assert_eq!(outer.len(), 2);
+    assert!((outer[0].a1 - outer[0].a0 - std::f32::consts::TAU / 10.0).abs() < 1e-4);
+    assert!(((outer[0].a0 + outer[1].a1) / 2.0 - std::f32::consts::PI).abs() < 1e-4);
+    assert_eq!(ring::hit(&many, 0.0, 200.0).is_some(), true, "bottom of the outer ring is hit");
+    assert_eq!(ring::hit(&many, 0.0, -200.0), None, "top of the outer ring is empty");
 }
 
 #[test]
@@ -649,7 +659,7 @@ fn ring_texts_per_language_and_mode() {
     // A single audio file can be converted or trimmed; the ring starts with Convert.
     assert_eq!(menu::start_mode(&lists_of(&["a.mp3"])), Mode::Convert);
     // The centre stays inside the picture near an edge.
-    let (cx, cy) = menu::clamp_center((10.0, 10.0), 9);
+    let (cx, cy) = menu::clamp_center((10.0, 10.0), 11);
     assert!(cx >= 236.0 && cy >= 236.0);
 }
 

@@ -51,27 +51,34 @@ pub struct Scene {
     pub dark: bool,
 }
 
-/// Up to eight segments on the inner ring, the rest on a second one around it.
+/// Segments on the inner ring before the outer one starts.
+pub const INNER_MAX: usize = 10;
+
+/// Up to ten segments on the inner ring. From the eleventh on, an outer ring is used: its segments are as wide as the
+/// inner ones and sit together at the bottom, centred there; the rest of the outer ring stays empty.
 pub fn place(segs: &[Seg]) -> Vec<Placed> {
     let mut out = Vec::new();
-    let (first, second) = segs.split_at(segs.len().min(8));
-    for (list, second_ring) in [(first, false), (second, true)] {
-        let n = list.len();
-        if n == 0 {
-            continue;
-        }
-        // One segment would be a full circle; leave a small opening at the top.
-        let span = if n == 1 { TAU - 0.2 } else { TAU / n as f32 };
-        let start = if n == 1 { 0.1 } else { 0.0 };
-        for (i, s) in list.iter().enumerate() {
-            out.push(Placed { seg: s.clone(), second_ring, a0: start + i as f32 * span, a1: start + (i + 1) as f32 * span });
-        }
+    let (first, second) = segs.split_at(segs.len().min(INNER_MAX));
+    let n = first.len();
+    if n == 0 {
+        return out;
+    }
+    // One segment would be a full circle; leave a small opening at the top.
+    let span = if n == 1 { TAU - 0.2 } else { TAU / n as f32 };
+    let start = if n == 1 { 0.1 } else { 0.0 };
+    for (i, s) in first.iter().enumerate() {
+        out.push(Placed { seg: s.clone(), second_ring: false, a0: start + i as f32 * span, a1: start + (i + 1) as f32 * span });
+    }
+    let k = second.len();
+    let begin = std::f32::consts::PI - k as f32 * span / 2.0;
+    for (i, s) in second.iter().enumerate() {
+        out.push(Placed { seg: s.clone(), second_ring: true, a0: begin + i as f32 * span, a1: begin + (i + 1) as f32 * span });
     }
     out
 }
 
 pub fn outer_radius(count: usize) -> f32 {
-    if count > 8 { R2_OUT } else { R1_OUT }
+    if count > INNER_MAX { R2_OUT } else { R1_OUT }
 }
 
 fn radii(second: bool) -> (f32, f32) {
