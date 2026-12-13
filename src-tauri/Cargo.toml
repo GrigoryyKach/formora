@@ -4,6 +4,10 @@ version = "1.0.0"
 description = "Formora: Ctrl-drag file converter and quick photo/video editor for the NIMVORO utility suite"
 edition = "2021"
 
+[features]
+# Test aid: `--debug-show-menu` in a release build. Never enabled in CI.
+debug-menu = []
+
 [lib]
 name = "formora_lib"
 # Desktop only: cdylib is needed for mobile builds and breaks linking on the GNU toolchain.

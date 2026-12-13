@@ -504,7 +504,6 @@ pub fn build_plan(src: &Path, dst: &Path, probe: &Probe, spec: &MediaSpec, allow
     let kbps = spec.mp3_kbps.unwrap_or(192);
     let has_video = probe.video.is_some();
     let has_audio = probe.audio.is_some() && !spec.mute;
-    let fast_cut = cut && spec.fast;
 
     // Where reading starts and how long the kept part is.
     // Containers without a real index (MPEG-TS, AVI, FLV, ASF) cannot be seeked to the frame: the demuxer may land

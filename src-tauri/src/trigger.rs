@@ -100,6 +100,12 @@ impl Trigger {
         Act::Show(at.0, at.1)
     }
 
+    /// The app decided not to show the menu (full-screen window in front, excluded program): forget it until the button goes up.
+    pub fn refuse(&mut self) {
+        self.shown = false;
+        self.suppressed = true;
+    }
+
     pub fn on(&mut self, ev: Ev) -> Act {
         match ev {
             Ev::Down(x, y) => {

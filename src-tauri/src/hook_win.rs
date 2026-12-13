@@ -30,6 +30,8 @@ pub enum HookMsg {
 static GROUPS: AtomicU8 = AtomicU8::new(1);
 /// Hide distance in physical pixels, set by the dispatcher.
 static RADIUS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(250);
+/// Set by the dispatcher when it declines to show the menu.
+static REFUSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static TX: OnceLock<Sender<HookMsg>> = OnceLock::new();
 
 thread_local! {
@@ -38,6 +40,10 @@ thread_local! {
 
 pub fn set_groups(groups: u8) {
     GROUPS.store(groups, Ordering::Relaxed);
+}
+
+pub fn refuse() {
+    REFUSE.store(true, Ordering::SeqCst);
 }
 
 pub fn set_radius(px: i32) {
@@ -87,6 +93,9 @@ fn feed(ev: Ev) -> (Act, bool) {
         let mut t = t.borrow_mut();
         t.groups = GROUPS.load(Ordering::Relaxed);
         t.radius = RADIUS.load(Ordering::Relaxed);
+        if REFUSE.swap(false, Ordering::Relaxed) {
+            t.refuse();
+        }
         let act = t.on(ev);
         (act, t.shown)
     })

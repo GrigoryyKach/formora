@@ -168,6 +168,8 @@ pub struct PhotoSpec {
     pub crop: Option<[f64; 4]>,
     /// Final size in pixels.
     pub resize: Option<[u32; 2]>,
+    /// Final size as a percentage of the cropped picture (batch "Resize"); used when `resize` is absent.
+    pub scale_pct: Option<f32>,
     /// jpg, png, webp, bmp, tiff, ico, pdf, avif.
     pub format: String,
     pub quality: Option<u8>,
@@ -245,7 +247,13 @@ pub fn apply_edits(img: &DynamicImage, spec: &PhotoSpec) -> DynamicImage {
         let (x, y, w, h) = crop_rect(c, im.width(), im.height());
         im = im.crop_imm(x, y, w, h);
     }
-    if let Some([w, h]) = spec.resize {
+    let resize = spec.resize.or_else(|| {
+        spec.scale_pct.filter(|p| *p > 0.0 && (*p - 100.0).abs() > 0.01).map(|p| {
+            let k = p as f64 / 100.0;
+            [((im.width() as f64 * k).round() as u32).max(1), ((im.height() as f64 * k).round() as u32).max(1)]
+        })
+    });
+    if let Some([w, h]) = resize {
         let (w, h) = (w.clamp(1, 16384), h.clamp(1, 16384));
         if (w, h) != im.dimensions() {
             im = im.resize_exact(w, h, FilterType::Lanczos3);

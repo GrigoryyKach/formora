@@ -581,3 +581,10 @@ fn containers_without_an_index_are_read_early_and_cut_by_decoding() {
     pr.format_name = "matroska,webm".into();
     assert!(fast_cut_available(&pr));
 }
+
+#[test]
+fn newer_release_tags() {
+    use formora_lib::config::is_newer;
+    assert!(is_newer("v1.0.1", "1.0.0") && is_newer("v1.1.0", "1.0.9") && is_newer("2.0", "1.9.9"));
+    assert!(!is_newer("v1.0.0", "1.0.0") && !is_newer("v0.9.9", "1.0.0") && !is_newer("v1.0.0-rc1", "1.0.0"));
+}
